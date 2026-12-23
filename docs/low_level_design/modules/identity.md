@@ -103,11 +103,111 @@ classDiagram
 
 HTTP authenticates the token. [Orders](orders.md#read-an-order) supplies the current relationship to `Authorizer`. For order 101, Maya can read her own order. Another customer gets the same [error](../contracts.md#errors) as for a missing order.
 
+<details>
+<summary>Sequence · Authenticate and authorize an order read</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+        participant J as JwtAuth
+    end
+    box rgb(219,234,254) Identity
+        participant R as IdentityRepository
+    end
+    box rgb(255,237,213) Orders
+        participant G as GetOrderHandler
+    end
+    box rgb(220,252,231) Identity
+        participant A as Authorizer
+    end
+    H->>J: authenticate(token)
+    break Invalid signature, algorithm, issuer, audience or expiry
+        J-->>H: Reject before dispatch (401)
+    end
+    J->>R: enabledActor(id)
+    R-->>J: Account and role, or absent
+    alt Disabled, missing or mismatched role
+        J-->>H: Authentication failed (401)
+    else Verified
+        J-->>H: Principal
+        H->>G: handle(principal, orderId)
+        Note over G,A: Read only. Use current order facts.
+        G->>A: authorize(principal, action, relation)
+        A-->>G: Allow or deny
+        alt Customer owns the order
+            G-->>H: Permitted view
+        else Missing or outside customer scope
+            G-->>H: No order details (404)
+        end
+    end
+```
+
+</details>
+
 For writes, recheck changing relationships under the [appropriate locks](../transactions.md#lock-order). A former assignee may replay an authorized receipt without regaining delivery details. [Payment webhooks](payments.md#verify-a-delivery) use a separate verifier. Workers use a job claim.
 
 ### Create evaluation actors
 
 Enable the route and its OpenAPI entry together. Provision admins separately. Evaluation setup seeds deterministic menu fixtures. [Orders](orders.md#pricing-and-snapshots) owns checkout validation and pricing.
+
+<details>
+<summary>Sequence · Provision the requested evaluation profiles</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+    end
+    box rgb(219,234,254) Identity
+        participant C as CreateEvalActorsHandler
+        participant R as IdentityRepository
+    end
+    alt Evaluation disabled
+        Note over H: Route absent. No handler call.
+    else Enabled
+        H->>C: handle(request)
+        alt Invalid counts or rider capacity
+            C-->>H: Validation error
+        else Valid request
+            C->>R: createProfiles(request)
+            Note over R: Persist matching accounts and profiles
+            alt Write confirmed
+                R-->>C: Created actors and profile data
+                C-->>H: Riders, restaurants and customers with tokens
+            else Storage unavailable
+                R-->>C: Creation unconfirmed
+                C-->>H: No success response
+            end
+        end
+    end
+```
+
+</details>
 
 See the [required response arrays](../../problem_statement.md#required-contract). Only `createProfiles` is specified for the write. The interface does not expose transaction controls.
 
