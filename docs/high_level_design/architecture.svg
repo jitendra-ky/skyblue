@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="928" viewBox="0 0 1440 928" role="img" aria-labelledby="title desc">
+  <title id="title">Tomato Live backend architecture</title>
+  <desc id="desc">Customers, riders, restaurants and admins use authenticated HTTP. The mock provider signs webhooks. API modules and independent background workers share a transactional database with a durable job queue. The dispatch worker writes offers. Riders poll and accept through the API. Tracking streams updates to the customer over SSE. The AI model communicates only with the support module.</desc>
+  <defs>
+    <style>
+      text {font-family:"Segoe UI",Arial,sans-serif; fill:#132f40}
+      .title {font-size:32px;font-weight:700;letter-spacing:-.6px}
+      .section {font-size:22px;font-weight:700}
+      .name {font-size:20px;font-weight:700}
+      .sub {font-size:17px;fill:#405d6d}
+      .note {font-size:16px;fill:#405d6d}
+      .tag {font-size:14px;font-weight:700;letter-spacing:1.5px}
+      .box {fill:#fff;stroke:#bdcfd9;stroke-width:1.4}
+      .ink {fill:none;stroke:#24495d;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+      .line {fill:none;stroke:#34586e;stroke-width:2.4;stroke-linejoin:round;marker-end:url(#tip)}
+      .both {marker-start:url(#start)}
+      .queue {fill:none;stroke:#b85a11;stroke-width:3;stroke-dasharray:8 6;marker-end:url(#job)}
+      .stream {fill:none;stroke:#046f6b;stroke-width:3;marker-end:url(#push)}
+    </style>
+    <marker id="tip" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0 1L11 6 0 11Z" fill="#34586e"/></marker>
+    <marker id="start" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="2" refY="6" orient="auto"><path d="M12 1L1 6 12 11Z" fill="#34586e"/></marker>
+    <marker id="job" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M0 1L12 7 0 13Z" fill="#b85a11"/></marker>
+    <marker id="push" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M0 1L12 7 0 13Z" fill="#046f6b"/></marker>
+    <g id="client"><rect class="box" width="248" height="72" rx="12"/></g>
+    <g id="module"><rect class="box" width="248" height="102" rx="10"/></g>
+  </defs>
+  <rect width="1440" height="928" fill="#f8fafc"/>
+  <!-- Legend -->
+  <g transform="translate(52 26)">
+    <path fill="#dc4938" d="M18 42C15 39 1 27 1 17a17 17 0 0 1 34 0c0 10-14 22-17 25Z"/>
+    <circle cx="18" cy="17" r="7" fill="#fff"/>
+    <text class="title" x="51" y="30">Tomato Live</text>
+    <path d="M256 4v34" stroke="#c6d4da" stroke-width="2"/>
+    <text class="section" x="278" y="28">Backend architecture</text>
+  </g>
+  <g class="note">
+    <path class="line" d="M730 48h40"/><text x="784" y="54">Request or data</text>
+    <path class="queue" d="M956 48h42"/><text x="1010" y="54">Queued job</text>
+    <path class="stream" d="M1154 48h40"/><text x="1208" y="54">Live updates</text>
+  </g>
+  <!-- Clients and external providers -->
+  <g id="clients">
+    <g transform="translate(52 94)">
+      <use xlink:href="#client"/>
+      <g class="ink" transform="translate(20 16)"><rect x="3" y="0" width="24" height="40" rx="5"/><path d="M11 5h8m-6 29h4"/></g>
+      <text x="66" y="32" class="name">Customer</text><text x="66" y="55" class="note">Order, track, ask</text>
+    </g>
+    <g transform="translate(324 94)">
+      <use xlink:href="#client"/>
+      <g class="ink" transform="translate(14 18)"><circle cx="9" cy="25" r="8"/><circle cx="38" cy="25" r="8"/><path d="M9 25l8-16 10 16H9m18 0 7-19h-7m11 19L34 6M13 8h9"/></g>
+      <text x="72" y="32" class="name">Rider</text><text x="72" y="55" class="note">GPS, offers, pickup</text>
+    </g>
+    <g transform="translate(596 94)">
+      <use xlink:href="#client"/>
+      <g class="ink" transform="translate(16 16)"><path d="M1 14 6 3h27l5 11a6 6 0 0 1-12 0 6.5 6.5 0 0 1-13 0 6 6 0 0 1-12 0Zm3 6v16h31V20M15 36V25h9v11"/></g>
+      <text x="65" y="31" class="name">Restaurant</text><text x="65" y="55" class="sub">and admin</text>
+    </g>
+    <g transform="translate(868 94)">
+      <use xlink:href="#client"/>
+      <g class="ink" transform="translate(16 21)"><rect x="0" y="0" width="37" height="29" rx="4"/><path d="M0 9h37M6 21h9"/></g>
+      <text x="65" y="31" class="name">Mock provider</text><text x="65" y="55" class="note">Payment webhook</text>
+    </g>
+    <g transform="translate(1140 94)">
+      <use xlink:href="#client"/>
+      <g class="ink" transform="translate(16 17)"><path d="M16 4 30 12v16l-14 8L2 28V12Zm0 16L2 12m14 8 14-8m-14 8v16"/></g>
+      <text x="65" y="31" class="name">AI model</text><text x="65" y="55" class="note">Support only</text>
+    </g>
+  </g>
+  <!-- API runtime -->
+  <rect x="30" y="225" width="1380" height="240" rx="18" fill="#eaf2fa" stroke="#b1cadf" stroke-width="1.5"/>
+  <g id="http">
+    <rect x="135" y="244" width="980" height="65" rx="10" fill="#173c56"/>
+    <text x="161" y="284" class="section" style="fill:#fff">HTTP API</text>
+    <text x="308" y="283" class="sub" style="fill:#e5f2ff">JWT roles, ownership and input validation</text>
+    <path d="M777 259v35" stroke="#7491a7" stroke-width="1.4"/>
+    <text x="943" y="283" class="sub" text-anchor="middle" style="fill:#e5f2ff">Raw-body signature check</text>
+    <path class="line both" d="M224 170V240"/>
+    <path class="line both" d="M448 170V240"/>
+    <path class="line both" d="M720 170V240"/>
+    <path class="line both" d="M992 170V240"/>
+    <path class="line both" d="M1313 170V338"/>
+    <g class="note" text-anchor="middle">
+      <text x="257" y="206">HTTP</text>
+      <text x="502" y="206">HTTP</text>
+      <text x="774" y="206">HTTP</text>
+      <text x="1052" y="206">Signed</text>
+      <text x="1231" y="270">Tool requests</text><text x="1231" y="293">and results</text>
+    </g>
+    <path class="line" d="M176 310v28"/>
+    <path class="line" d="M448 310v28"/>
+    <path class="line" d="M720 310v28"/>
+    <path class="line" d="M992 310v28"/>
+    <path class="line" d="M1116 277h44v61"/>
+    <path class="stream" d="M77 341V170"/>
+    <text x="90" y="206" class="sub" style="fill:#046f6b;font-weight:700">SSE</text>
+  </g>
+  <g text-anchor="middle">
+    <g transform="translate(52 342)">
+      <use xlink:href="#module"/>
+      <text x="124" y="31" class="name">Tracking gateway</text>
+      <text x="124" y="58" class="sub">Order snapshot</text><text x="124" y="81" class="sub">and live stream</text>
+    </g>
+    <g transform="translate(324 342)">
+      <use xlink:href="#module"/>
+      <text x="124" y="31" class="name">Rider location</text>
+      <text x="124" y="58" class="sub">Validate pings</text><text x="124" y="81" class="sub">every 5 seconds</text>
+    </g>
+    <g transform="translate(596 342)">
+      <use xlink:href="#module"/>
+      <text x="124" y="31" class="name">Rider offers</text>
+      <text x="124" y="58" class="sub">List, accept and</text><text x="124" y="81" class="sub">claim one slot</text>
+    </g>
+    <g transform="translate(868 342)">
+      <use xlink:href="#module"/>
+      <text x="124" y="31" class="name">Orders &amp; payments</text>
+      <text x="124" y="58" class="sub">Validate transitions</text><text x="124" y="81" class="sub">and record payments</text>
+    </g>
+    <g transform="translate(1140 342)">
+      <use xlink:href="#module"/>
+      <text x="124" y="31" class="name">AI support</text>
+      <text x="124" y="58" class="sub">Authorized, read-only</text><text x="124" y="81" class="sub">order tools</text>
+    </g>
+  </g>
+  <!-- Handoffs to the shared store. The two outer modules read scoped data. -->
+  <path class="line" d="M176 507V448"/>
+  <path class="line both" d="M448 448V507"/>
+  <path class="line both" d="M720 448V507"/>
+  <path class="line both" d="M992 448V507"/>
+  <path class="line" d="M1264 507V448"/>
+  <g class="note">
+    <text x="191" y="486">Updates</text><text x="462" y="486">Positions</text>
+    <text x="734" y="486">Assignments</text><text x="1006" y="486">State + jobs</text><text x="1278" y="486">Facts</text>
+  </g>
+  <g id="database">
+    <rect x="30" y="511" width="1380" height="156" rx="18" fill="#e5f5f0" stroke="#97c9bc" stroke-width="1.5"/>
+    <g fill="none" stroke="#116d60" stroke-width="2.1" transform="translate(58 528)">
+      <ellipse cx="15" cy="6" rx="14" ry="5"/><path d="M1 6v19c0 7 28 7 28 0V6M1 15c0 7 28 7 28 0"/>
+    </g>
+    <text x="102" y="552" class="section">Transactional database</text>
+    <text x="1378" y="551" class="sub" text-anchor="end" style="fill:#216353">One commit saves each change and its required jobs</text>
+    <g text-anchor="middle">
+      <rect x="52" y="574" width="399" height="72" rx="9" fill="#fff" stroke="#a8d3c8"/>
+      <text class="name" x="251" y="602">Order records</text>
+      <text class="sub" x="251" y="627">Payments, offers, assignments, capacity</text>
+      <rect x="465" y="574" width="281" height="72" rx="9" fill="#fff" stroke="#a8d3c8"/>
+      <text class="name" x="605" y="602">Geospatial index</text>
+      <text class="sub" x="605" y="627">Latest positions and times</text>
+      <rect x="760" y="574" width="318" height="72" rx="9" fill="#fff" stroke="#a8d3c8"/>
+      <text class="name" x="919" y="602">Tracking and history</text>
+      <text class="sub" x="919" y="627">ETA, revisions and delay facts</text>
+      <rect x="1092" y="574" width="296" height="72" rx="9" fill="#fff5e7" stroke="#d49954" stroke-width="1.5"/>
+      <text class="name" x="1240" y="602" style="fill:#854313">Durable job queue</text>
+      <text class="sub" x="1240" y="627" style="fill:#854313">Ready, timed and retry jobs</text>
+    </g>
+  </g>
+  <path class="line both" d="M251 671V742"/>
+  <path class="line both" d="M605 671V742"/>
+  <path class="line both" d="M919 671V742"/>
+  <path class="queue" d="M1240 647V742"/>
+  <g class="note">
+    <text x="266" y="713">Read and update state</text>
+    <text x="620" y="713">Find riders</text>
+    <text x="934" y="713">Refresh views</text>
+    <text x="1257" y="713" style="fill:#8d4816;font-weight:700">Claim jobs</text>
+  </g>
+  <g id="workers">
+    <rect x="30" y="746" width="1380" height="156" rx="18" fill="#fff4e6" stroke="#e7bb89" stroke-width="1.5"/>
+    <g fill="none" stroke="#9c4c13" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" transform="translate(56 765)">
+      <path d="M3 14a13 13 0 0 1 23-7l2 4M28 3v8h-8M29 18a13 13 0 0 1-23 7l-2-4M4 29v-8h8"/>
+    </g>
+    <text class="section" x="102" y="790">Background workers</text>
+    <text x="1378" y="789" class="sub" text-anchor="end" style="fill:#884917">Run independently of HTTP requests</text>
+    <g text-anchor="middle">
+      <rect x="52" y="808" width="426" height="74" rx="9" fill="#fff" stroke="#e3c39b"/>
+      <text class="name" x="265" y="837">Deadlines and recovery</text>
+      <text class="sub" x="265" y="863">Enforce deadlines and retry missed work</text>
+      <rect x="492" y="808" width="420" height="74" rx="9" fill="#fff" stroke="#e3c39b"/>
+      <text class="name" x="702" y="837">Dispatch</text>
+      <text class="sub" x="702" y="863">Find the nearest eligible rider and save an offer</text>
+      <rect x="926" y="808" width="462" height="74" rx="9" fill="#fff" stroke="#e3c39b"/>
+      <text class="name" x="1157" y="837">ETA and delay assessment</text>
+      <text class="sub" x="1157" y="863">Update estimates and classify observed delays</text>
+    </g>
+  </g>
+</svg>
