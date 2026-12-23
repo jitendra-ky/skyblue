@@ -1,0 +1,500 @@
+---
+config:
+  class:
+    nodeSpacing: 24
+    rankSpacing: 180
+  flowchart:
+    nodeSpacing: 24
+    rankSpacing: 180
+---
+classDiagram
+    direction LR
+    note "Blue = internal · Green = public interface · Grey = infrastructure · Orange = external in module views"
+    note "Arrows show association (solid) or usage (dashed). Triangles show inheritance (solid) or realization (dashed)."
+    namespace Http {
+        class HttpRoutes {
+            +dispatch(request)
+            +stream(request)
+        }
+        class JwtAuth {
+            +authenticate(token)
+        }
+        class WebhookVerifier {
+            +verifyDelivery(rawBody, signature, now)
+        }
+    }
+    namespace Identity {
+        class Authorizer {
+            <<interface>>
+            +authorize(principal, action, relation)
+        }
+        class AccessRules {
+            +authorize(principal, action, relation)
+        }
+        class CreateEvalActorsHandler {
+            +handle(request)
+        }
+        class IdentityRepository {
+            <<interface>>
+            +enabledActor(id)
+            +createProfiles(request)
+        }
+        class SqlIdentityRepository
+    }
+    namespace Orders {
+        class PlaceOrderHandler {
+            +handle(principal, command)
+        }
+        class ChangeStatusHandler {
+            +handle(principal, command)
+        }
+        class GetOrderHandler {
+            +handle(principal, orderId)
+        }
+        class PricingRules {
+            +normalizeLines(lines)
+            +quote(menu, lines)
+        }
+        class OrderRules {
+            +transition(facts, target, principal, reason, now)
+            +pendingDeadline(status, placedAt, paidAt)
+            +dueReason(status, placedAt, paidAt, now)
+        }
+        class OrderExpiry {
+            <<interface>>
+            +expireIfDue(work, facts, now)
+        }
+        class OrderChangeRecorder {
+            <<interface>>
+            +recordChange(work, event)
+        }
+        class OrderEffects {
+            +expireIfDue(work, facts, now)
+            +closeOrder(work, facts, reason)
+            +recordChange(work, event)
+        }
+        class OrderUnitOfWork {
+            <<interface>>
+            +findByKey(customerId, key)
+            +menuSnapshot(restaurantId)
+            +lockOrder(id)
+            +save(order, items)
+            +applyTransition(decision)
+            +recordChange(event)
+        }
+        class SqlOrderUnitOfWork
+        class CheckPaymentJobHandler {
+            +run(claim)
+        }
+        class CheckRestaurantJobHandler {
+            +run(claim)
+        }
+    }
+    namespace Payments {
+        class ReceivePaymentHandler {
+            +handle(verifiedEvent)
+        }
+        class PaymentRules {
+            +decideReceipt(event, order, paidAt, now)
+        }
+        class PaymentReviewWriter {
+            <<interface>>
+            +ensureReview(work, receipt, reason)
+        }
+        class PaymentEffects {
+            +ensureReview(work, receipt, reason)
+        }
+        class PaymentUnitOfWork {
+            <<interface>>
+            +lockOrder(id)
+            +recordOnce(receipt)
+            +openReviewOnce(receipt, reason)
+        }
+        class SqlPaymentUnitOfWork
+    }
+    namespace Riders {
+        class ReportPositionHandler {
+            +handle(principal, ping)
+        }
+        class RiderAvailability {
+            <<interface>>
+            +isOnline(position, now)
+            +hasSlot(rider)
+        }
+        class RiderRules {
+            +acceptSample(previous, ping, now)
+            +isOnline(position, now)
+            +hasSlot(rider)
+        }
+        class RiderUnitOfWork {
+            <<interface>>
+            +lockRider(id)
+            +savePosition(position)
+            +invalidateOffers(ids)
+        }
+        class SqlRiderUnitOfWork
+        class CheckPresenceJobHandler {
+            +run(claim)
+        }
+    }
+    namespace Dispatch {
+        class ListOffersHandler {
+            +handle(principal, riderId)
+        }
+        class AcceptOfferHandler {
+            +handle(principal, command)
+        }
+        class OfferRules {
+            +eligible(facts, now)
+            +decide(facts, now)
+        }
+        class OfferCloser {
+            <<interface>>
+            +closeOffer(work, offer, reason)
+        }
+        class AssignmentReleaser {
+            <<interface>>
+            +release(work, assignment, reason)
+        }
+        class OfferEffects {
+            +closeOffer(work, offer, reason)
+            +release(work, assignment, reason)
+        }
+        class OfferReader {
+            <<interface>>
+            +currentOffers(riderId, now)
+        }
+        class DispatchSearchUnitOfWork {
+            <<interface>>
+            +rankNearby(pickup, radius)
+            +lockCandidate(orderId, riderId)
+            +issue(offer)
+            +retryAt(orderId, dueAt)
+        }
+        class SqlDispatchRepository
+        class OfferAcceptanceUnitOfWork {
+            <<interface>>
+            +lockScope(command)
+            +now()
+            +acceptIfLive(facts, grant)
+            +closeAndRetry(facts, reason)
+            +schedule(job)
+        }
+        class SqlOfferAcceptanceUnitOfWork
+        class FindRiderJobHandler {
+            +run(claim)
+        }
+        class WakeNearbyJobHandler {
+            +run(claim)
+        }
+        class ExpireOfferJobHandler {
+            +run(claim)
+        }
+        class CheckDispatchWaitJobHandler {
+            +run(claim)
+        }
+    }
+    namespace Tracking {
+        class TrackOrderHandler {
+            +handle(principal, orderId)
+        }
+        class SubscriptionHub {
+            +subscribe(scope, cursor)
+            +publishLatest(view)
+            +unsubscribe(scope)
+        }
+        class OrderSnapshotReader {
+            <<interface>>
+            +readSnapshot(principal, orderId, asOf)
+        }
+        class OrderStreamReader {
+            <<interface>>
+            +changedViews(scopes, cursors)
+        }
+        class SqlOrderSnapshotReader
+        class TrackingRules {
+            +visibleTracking(facts, asOf)
+        }
+        class EtaEstimator {
+            <<interface>>
+            +estimate(route, at, settings)
+        }
+        class DistanceEstimator {
+            +estimate(route, at, settings)
+        }
+        class TrackingUnitOfWork {
+            <<interface>>
+            +inputs(orderId)
+            +saveIfCurrent(facts, estimate)
+            +clearIfStale(facts, now)
+        }
+        class SqlTrackingUnitOfWork
+        class CheckFreshnessJobHandler {
+            +run(claim)
+        }
+        class CheckPickupJobHandler {
+            +run(claim)
+        }
+        class RefreshEtaJobHandler {
+            +run(claim)
+        }
+    }
+    namespace Support {
+        class AskSupportHandler {
+            +handle(principal, question)
+        }
+        class SupportTools {
+            +getOrderSnapshot(scope)
+            +getDelayAssessment(scope, snapshot)
+        }
+        class DelayRules {
+            +assessDelay(snapshot, evidence, asOf)
+        }
+        class SupportModel {
+            <<interface>>
+            +requestTools(question)
+            +explain(facts)
+        }
+        class OpenAIAdapter {
+            +requestTools(question)
+            +explain(facts)
+        }
+        class DelayEvidenceReader {
+            <<interface>>
+            +readAt(orderId, revision, asOf)
+        }
+        class ToolAuditWriter {
+            <<interface>>
+            +recordCall(call)
+        }
+        class DelayAssessmentUnitOfWork {
+            <<interface>>
+            +saveAssessmentIfCurrent(assessment)
+        }
+        class SqlSupportRepository
+        class AssessDelayJobHandler {
+            +run(claim)
+        }
+    }
+    namespace Jobs {
+        class JobRunner {
+            +runOnce(queue)
+            +recoverExpired(now)
+        }
+        class JobQueue {
+            <<interface>>
+            +claimDue(queue, now)
+            +finish(work, claim)
+            +reconcile(now)
+        }
+        class SqlJobQueue
+        class UnitOfWork {
+            <<interface>>
+            +schedule(job)
+            +begin()
+            +commit()
+            +rollback()
+        }
+    }
+
+    HttpRoutes --> JwtAuth
+    HttpRoutes --> WebhookVerifier
+    HttpRoutes ..> CreateEvalActorsHandler
+    HttpRoutes ..> PlaceOrderHandler
+    HttpRoutes ..> ChangeStatusHandler
+    HttpRoutes ..> GetOrderHandler
+    HttpRoutes ..> ReceivePaymentHandler
+    HttpRoutes ..> ReportPositionHandler
+    HttpRoutes ..> ListOffersHandler
+    HttpRoutes ..> AcceptOfferHandler
+    HttpRoutes ..> TrackOrderHandler
+    HttpRoutes ..> AskSupportHandler
+    AccessRules ..|> Authorizer
+    OrderEffects ..|> OrderExpiry
+    OrderEffects ..|> OrderChangeRecorder
+    PaymentEffects ..|> PaymentReviewWriter
+    RiderRules ..|> RiderAvailability
+    OfferEffects ..|> OfferCloser
+    OfferEffects ..|> AssignmentReleaser
+    JwtAuth --> IdentityRepository
+    CreateEvalActorsHandler --> IdentityRepository
+    SqlIdentityRepository ..|> IdentityRepository
+    PlaceOrderHandler --> OrderUnitOfWork
+    PlaceOrderHandler --> PricingRules
+    PlaceOrderHandler --> OrderRules
+    PlaceOrderHandler --> Authorizer
+    ChangeStatusHandler --> Authorizer
+    ChangeStatusHandler --> OrderRules
+    ChangeStatusHandler --> OrderEffects
+    ChangeStatusHandler --> OrderUnitOfWork
+    OrderEffects --> OrderRules
+    OrderEffects --> OrderUnitOfWork
+    OrderEffects --> OfferCloser
+    OrderEffects --> AssignmentReleaser
+    OrderEffects --> PaymentReviewWriter
+    SqlOrderUnitOfWork ..|> OrderUnitOfWork
+    OrderUnitOfWork --|> UnitOfWork
+    GetOrderHandler --> OrderSnapshotReader
+    GetOrderHandler --> Authorizer
+    ReceivePaymentHandler --> PaymentRules
+    ReceivePaymentHandler --> PaymentEffects
+    ReceivePaymentHandler --> OrderExpiry
+    ReceivePaymentHandler --> PaymentUnitOfWork
+    PaymentEffects --> PaymentUnitOfWork
+    SqlPaymentUnitOfWork ..|> PaymentUnitOfWork
+    PaymentUnitOfWork --|> UnitOfWork
+    ReportPositionHandler --> Authorizer
+    ReportPositionHandler --> RiderRules
+    ReportPositionHandler --> RiderUnitOfWork
+    ReportPositionHandler --> OfferCloser
+    SqlRiderUnitOfWork ..|> RiderUnitOfWork
+    RiderUnitOfWork --|> UnitOfWork
+    ListOffersHandler --> OfferReader
+    ListOffersHandler --> OfferRules
+    ListOffersHandler --> Authorizer
+    AcceptOfferHandler --> OfferAcceptanceUnitOfWork
+    AcceptOfferHandler --> OfferRules
+    AcceptOfferHandler --> Authorizer
+    OfferRules --> RiderAvailability
+    SqlOfferAcceptanceUnitOfWork ..|> OfferAcceptanceUnitOfWork
+    OfferAcceptanceUnitOfWork --|> UnitOfWork
+    SqlDispatchRepository ..|> OfferReader
+    SqlDispatchRepository ..|> DispatchSearchUnitOfWork
+    DispatchSearchUnitOfWork --|> UnitOfWork
+    TrackOrderHandler --> OrderSnapshotReader
+    TrackOrderHandler --> SubscriptionHub
+    TrackOrderHandler --> Authorizer
+    SubscriptionHub --> OrderStreamReader
+    SubscriptionHub --> TrackingRules
+    SqlOrderSnapshotReader ..|> OrderSnapshotReader
+    SqlOrderSnapshotReader ..|> OrderStreamReader
+    SqlOrderSnapshotReader --> TrackingRules
+    DistanceEstimator ..|> EtaEstimator
+    SqlTrackingUnitOfWork ..|> TrackingUnitOfWork
+    TrackingUnitOfWork --|> UnitOfWork
+    AskSupportHandler --> Authorizer
+    AskSupportHandler --> SupportTools
+    AskSupportHandler --> SupportModel
+    AskSupportHandler --> ToolAuditWriter
+    SupportTools --> OrderSnapshotReader
+    SupportTools --> DelayEvidenceReader
+    SupportTools --> DelayRules
+    OpenAIAdapter ..|> SupportModel
+    SqlSupportRepository ..|> DelayEvidenceReader
+    SqlSupportRepository ..|> ToolAuditWriter
+    SqlSupportRepository ..|> DelayAssessmentUnitOfWork
+    JobRunner --> JobQueue
+    JobRunner ..> FindRiderJobHandler
+    JobRunner ..> WakeNearbyJobHandler
+    JobRunner ..> CheckPaymentJobHandler
+    JobRunner ..> CheckRestaurantJobHandler
+    JobRunner ..> ExpireOfferJobHandler
+    JobRunner ..> CheckPresenceJobHandler
+    JobRunner ..> CheckFreshnessJobHandler
+    JobRunner ..> CheckPickupJobHandler
+    JobRunner ..> CheckDispatchWaitJobHandler
+    JobRunner ..> RefreshEtaJobHandler
+    JobRunner ..> AssessDelayJobHandler
+    SqlJobQueue ..|> JobQueue
+    FindRiderJobHandler --> DispatchSearchUnitOfWork
+    FindRiderJobHandler --> OfferRules
+    WakeNearbyJobHandler --> DispatchSearchUnitOfWork
+    WakeNearbyJobHandler --> RiderAvailability
+    CheckPaymentJobHandler --> OrderEffects
+    CheckPaymentJobHandler --> OrderUnitOfWork
+    CheckRestaurantJobHandler --> OrderEffects
+    CheckRestaurantJobHandler --> OrderUnitOfWork
+    ExpireOfferJobHandler --> OfferEffects
+    ExpireOfferJobHandler --> DispatchSearchUnitOfWork
+    CheckPresenceJobHandler --> RiderRules
+    CheckPresenceJobHandler --> RiderUnitOfWork
+    CheckPresenceJobHandler --> OfferCloser
+    CheckFreshnessJobHandler --> TrackingRules
+    CheckFreshnessJobHandler --> TrackingUnitOfWork
+    CheckPickupJobHandler --> TrackingRules
+    CheckPickupJobHandler --> TrackingUnitOfWork
+    CheckDispatchWaitJobHandler --> DispatchSearchUnitOfWork
+    RefreshEtaJobHandler --> TrackingUnitOfWork
+    RefreshEtaJobHandler --> EtaEstimator
+    RefreshEtaJobHandler --> TrackingRules
+    AssessDelayJobHandler --> DelayEvidenceReader
+    AssessDelayJobHandler --> DelayRules
+    AssessDelayJobHandler --> DelayAssessmentUnitOfWork
+    DelayAssessmentUnitOfWork --|> UnitOfWork
+    CheckDispatchWaitJobHandler --> OrderChangeRecorder
+    JobQueue ..> UnitOfWork
+
+    style HttpRoutes fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style JwtAuth fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style WebhookVerifier fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style Authorizer fill:#dcfce7,stroke:#16803c,color:#113E25
+    style AccessRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style CreateEvalActorsHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style IdentityRepository fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlIdentityRepository fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style PlaceOrderHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style ChangeStatusHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style GetOrderHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style PricingRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OrderRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OrderExpiry fill:#dcfce7,stroke:#16803c,color:#113E25
+    style OrderChangeRecorder fill:#dcfce7,stroke:#16803c,color:#113E25
+    style OrderEffects fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OrderUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlOrderUnitOfWork fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style ReceivePaymentHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style PaymentRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style PaymentReviewWriter fill:#dcfce7,stroke:#16803c,color:#113E25
+    style PaymentEffects fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style PaymentUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlPaymentUnitOfWork fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style ReportPositionHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style RiderAvailability fill:#dcfce7,stroke:#16803c,color:#113E25
+    style RiderRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style RiderUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlRiderUnitOfWork fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style ListOffersHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style AcceptOfferHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OfferRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OfferCloser fill:#dcfce7,stroke:#16803c,color:#113E25
+    style AssignmentReleaser fill:#dcfce7,stroke:#16803c,color:#113E25
+    style OfferEffects fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OfferReader fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style DispatchSearchUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlDispatchRepository fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style OfferAcceptanceUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlOfferAcceptanceUnitOfWork fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style TrackOrderHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SubscriptionHub fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OrderSnapshotReader fill:#dcfce7,stroke:#16803c,color:#113E25
+    style OrderStreamReader fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlOrderSnapshotReader fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style TrackingRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style EtaEstimator fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style DistanceEstimator fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style TrackingUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlTrackingUnitOfWork fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style AskSupportHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SupportTools fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style DelayRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SupportModel fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style OpenAIAdapter fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style DelayEvidenceReader fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style ToolAuditWriter fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style DelayAssessmentUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlSupportRepository fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style JobRunner fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style JobQueue fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style SqlJobQueue fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style UnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style FindRiderJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style WakeNearbyJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style CheckPaymentJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style CheckRestaurantJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style ExpireOfferJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style CheckPresenceJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style CheckFreshnessJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style CheckPickupJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style CheckDispatchWaitJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style RefreshEtaJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
+    style AssessDelayJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C

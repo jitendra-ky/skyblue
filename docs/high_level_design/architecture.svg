@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="928" viewBox="0 0 1440 928" role="img" aria-labelledby="title desc">
   <title id="title">Tomato Live backend architecture</title>
-  <desc id="desc">Customers, riders, restaurants and admins use authenticated HTTP. The mock provider signs webhooks. API modules and independent background workers share a transactional database with a durable job queue. The dispatch worker writes offers. Riders poll and accept through the API. Tracking streams updates to the customer over SSE. The AI model communicates only with the support module.</desc>
+  <desc id="desc">Customers, riders, restaurants and admins use authenticated HTTP. The seven business modules are Identity, Orders, Payments, Riders, Dispatch, Tracking and Support. Orders validates menu items, calculates the total and saves price snapshots. The mock provider signs webhooks. API modules and independent background workers share a transactional database with a durable job queue. The dispatch worker writes offers. Riders poll and accept through the API. Tracking streams updates to the customer over SSE. The AI model communicates only with the support module.</desc>
   <defs>
     <style>
       text {font-family:"Segoe UI",Arial,sans-serif; fill:#132f40}
@@ -71,9 +71,9 @@
   <g id="http">
     <rect x="135" y="244" width="980" height="65" rx="10" fill="#173c56"/>
     <text x="161" y="284" class="section" style="fill:#fff">HTTP API</text>
-    <text x="308" y="283" class="sub" style="fill:#e5f2ff">JWT roles, ownership and input validation</text>
+    <text x="308" y="283" class="sub" style="fill:#e5f2ff">Identity · JWT, roles and ownership</text>
     <path d="M777 259v35" stroke="#7491a7" stroke-width="1.4"/>
-    <text x="943" y="283" class="sub" text-anchor="middle" style="fill:#e5f2ff">Raw-body signature check</text>
+    <text x="943" y="283" class="sub" text-anchor="middle" style="fill:#e5f2ff">Payments · Signed webhooks</text>
     <path class="line both" d="M224 170V240"/>
     <path class="line both" d="M448 170V240"/>
     <path class="line both" d="M720 170V240"/>
@@ -97,23 +97,23 @@
   <g text-anchor="middle">
     <g transform="translate(52 342)">
       <use xlink:href="#module"/>
-      <text x="124" y="31" class="name">Tracking gateway</text>
+      <text x="124" y="31" class="name">Tracking</text>
       <text x="124" y="58" class="sub">Order snapshot</text><text x="124" y="81" class="sub">and live stream</text>
     </g>
     <g transform="translate(324 342)">
       <use xlink:href="#module"/>
-      <text x="124" y="31" class="name">Rider location</text>
+      <text x="124" y="31" class="name">Riders</text>
       <text x="124" y="58" class="sub">Validate pings</text><text x="124" y="81" class="sub">every 5 seconds</text>
     </g>
     <g transform="translate(596 342)">
       <use xlink:href="#module"/>
-      <text x="124" y="31" class="name">Rider offers</text>
+      <text x="124" y="31" class="name">Dispatch</text>
       <text x="124" y="58" class="sub">List, accept and</text><text x="124" y="81" class="sub">claim one slot</text>
     </g>
     <g transform="translate(868 342)">
       <use xlink:href="#module"/>
-      <text x="124" y="31" class="name">Orders &amp; payments</text>
-      <text x="124" y="58" class="sub">Validate transitions</text><text x="124" y="81" class="sub">and record payments</text>
+      <text x="124" y="31" class="name">Orders</text>
+      <text x="124" y="58" class="sub">Validate and price items</text><text x="124" y="81" class="sub">Save snapshots and status</text>
     </g>
     <g transform="translate(1140 342)">
       <use xlink:href="#module"/>
@@ -140,7 +140,7 @@
     <text x="1378" y="551" class="sub" text-anchor="end" style="fill:#216353">One commit saves each change and its required jobs</text>
     <g text-anchor="middle">
       <rect x="52" y="574" width="399" height="72" rx="9" fill="#fff" stroke="#a8d3c8"/>
-      <text class="name" x="251" y="602">Order records</text>
+      <text class="name" x="251" y="602">Menus and order records</text>
       <text class="sub" x="251" y="627">Payments, offers, assignments, capacity</text>
       <rect x="465" y="574" width="281" height="72" rx="9" fill="#fff" stroke="#a8d3c8"/>
       <text class="name" x="605" y="602">Geospatial index</text>

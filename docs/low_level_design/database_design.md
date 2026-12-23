@@ -217,14 +217,14 @@ erDiagram
 
 | Owner | Tables |
 | --- | --- |
-| Identity and catalog | [actors](#actors) · [restaurants](#restaurants) · [menu_items](#menu_items) |
+| Identity | [actors](#actors) |
 | Riders | [riders](#riders) · [rider_positions](#rider_positions) |
-| Orders | [orders](#orders) · [order_items](#order_items) · [order_events](#order_events) |
+| Orders | [restaurants](#restaurants) · [menu_items](#menu_items) · [orders](#orders) · [order_items](#order_items) · [order_events](#order_events) |
 | Payments | [payment_events](#payment_events) · [payment_reviews](#payment_reviews) |
 | Dispatch | [offers](#offers) · [assignments](#assignments) |
 | Tracking | [tracking](#tracking) |
 | Support | [delay_assessments](#delay_assessments) · [support_tool_calls](#support_tool_calls) |
-| Worker | [jobs](#jobs) |
+| Shared worker infrastructure | [jobs](#jobs) |
 
 [Order milestones](#order-milestones) · [Offer timing](#offer-timing) · [Job state](#job-state) · [Location search](#location-and-search) · [Assignment safety](#assignment-safety) · [Transaction boundaries](transactions.md#transaction-boundaries)
 
@@ -250,7 +250,7 @@ One role per account simplifies authorization. The unique ID and role pair also 
 
 ### restaurants
 
-One location shares its account's ID. Separate staff or branch memberships would need a different model.
+Identity owns the account. Orders uses the same ID for the restaurant location and reads its pickup with the menu. Separate staff or branch memberships would need a different model.
 
 | Column | Type | Value rule | Example | Meaning |
 | --- | --- | --- | --- | --- |
@@ -265,7 +265,7 @@ One location shares its account's ID. Separate staff or branch memberships would
 
 ### menu_items
 
-Disabling a listing keeps its identity intact. Order lines preserve purchase prices, but the catalog cannot reconstruct a historical menu.
+Disabling a listing preserves its identity. [Orders pricing](modules/orders.md#pricing-and-snapshots) uses the current menu for new purchases. Saved lines preserve the purchased items and prices, without storing the entire historical menu.
 
 | Column | Type | Value rule | Example | Meaning |
 | --- | --- | --- | --- | --- |
@@ -549,7 +549,7 @@ Every order has a placement time. Each forward stage requires its own timestamp 
 
 - Only `CANCELLED` has a cancellation time and a reason, both required. The reason must remain nonempty after trimming spaces. Earlier milestones may remain, but readiness still requires acceptance. Cancellation cannot precede the last recorded stage. Pickup and delivery must be absent.
 - A `READY` order can be searching, offered or already assigned. Only `READY` may have a next search time. Leave it empty while an offer or assignment is active.
-- These checks describe a valid snapshot. Handlers must still enforce [legal transitions](README.md#orders-and-catalog), verify payment, validate the line total and protect the frozen quote.
+- These checks describe a valid snapshot. Handlers must still enforce [legal transitions](modules/orders.md#change-status), verify payment, validate the line total and protect the frozen quote.
 
 ## Offer timing
 

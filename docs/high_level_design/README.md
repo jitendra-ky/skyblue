@@ -4,20 +4,28 @@
 
 **One Python application, two processes.** FastAPI serves requests and live connections. A worker handles queued jobs. They share code and one PostgreSQL database with PostGIS. Each process can scale independently.
 
+The [seven business modules](../low_level_design/README.md#seven-business-modules) are Identity, Orders, Payments, Riders, Dispatch, Tracking and Support. Menu validation and pricing run inside Orders.
+
 ```mermaid
 flowchart TB
-    C["Customer"] -->|HTTPS| A["FastAPI · HTTP routes and SSE"]
+    subgraph API["API process · FastAPI"]
+        A["HTTP routes and SSE"]
+        O["Orders · menu validation and pricing"]
+        A <-->|Checkout| O
+    end
+    C["Customer"] -->|HTTPS| A
     U["Restaurant, rider and admin"] -->|HTTPS| A
     P["Mock payment provider"] -->|Signed webhook| A
     A -->|Order stream| C
     A <-->|Tool requests and approved facts| M["Support model"]
     A <-->|Read views, commit changes and jobs| D[("PostgreSQL + PostGIS · data and jobs")]
+    O <-->|Read menu and save priced orders| D
     W["Worker · dispatch, timers, ETA and delay assessment"] <-->|Claim jobs and commit results| D
 ```
 
 ## How an order moves
 
-1. **HTTP.** FastAPI dependencies authenticate the caller and pass verified identity to a handler. A write returns success after the transaction commits.
+1. **Checkout.** FastAPI authenticates the caller. For a new purchase, [Orders](../low_level_design/modules/orders.md#place-an-order) validates items against one menu snapshot and computes the total on the server. It commits the purchase, item prices and payment timer together before responding.
 2. **Queue.** When the kitchen marks food ready, the API saves `READY` and the search job together. The HTTP request ends there. A worker finds a rider and saves an offer.
 3. **Assignment.** Riders poll and accept through HTTP. The [acceptance transaction](../low_level_design/transactions.md#accepting-an-offer) protects the order and the rider's last slot.
 4. **Live updates.** The worker computes ETA. Each API instance batches revision checks for its own subscribers and sends [SSE snapshots](../low_level_design/contracts.md#tracking-stream). Reconnecting clients can land on another instance.

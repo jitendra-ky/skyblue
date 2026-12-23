@@ -35,7 +35,7 @@ At 12:00, check eligibility before taking the nearest candidate. These distances
 
 ### ETA and support
 
-Use the [distance estimator](../low_level_design/README.md#eta-calculation) and check the [support response](../low_level_design/contracts.md#support) against these facts.
+Use the [distance estimator](../low_level_design/modules/tracking.md#eta-calculation) and check the [support response](../low_level_design/contracts.md#support) against these facts.
 
 | Observation | Calculation | Arrival |
 | --- | --- | --- |
@@ -107,7 +107,9 @@ Repeat C3 and C4 **100 times each** with capacities 1 and 2 and multiple workers
 
 ### Authentication and replay
 
-- For C1 and C2, change the menu between checkout and retry. Repeat after a lost response. Try forged totals, ownership fields, a different account, an expired token and a rider using someone else's offer ID. Denied requests cannot trigger cleanup or disclose order details.
+- For C1, change a menu price or disable an item after checkout. Lose the response and retry with the same key. Expect the original ID, frozen lines and total, even after restart. A new key must use the current menu. Verify that payment still checks the original total.
+- For C1 and C2, try forged prices or totals, invalid quantities, unavailable items and mixed restaurants. Check that rejected baskets leave no order, items or timer. See the [pricing examples](../low_level_design/modules/orders.md#testing-in-isolation).
+- For C2, try forged ownership fields, a different account, an expired token and a rider using someone else's offer ID. Denied requests cannot trigger cleanup or disclose order details.
 - For C5, change one body byte, supply conflicting signature headers and test both clock directions at 300 and 301 seconds. Re-sign an old event after restart and change details under the same ID. Check each [receipt outcome](../low_level_design/contracts.md#payment-webhook).
 - For C6, try an ambiguous order, a model request for someone else's data, invented claims, a missing tool, a stale assessment and an order closing mid-answer. Verify the tool audit and ensure the model cannot obtain exact GPS or change state.
 
