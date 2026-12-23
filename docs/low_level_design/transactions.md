@@ -57,6 +57,65 @@ Schedule jobs in stable key order. Retry deadlocks, serialization failures or ch
 
 **Last-slot test.** Sam has one of two slots occupied and accepts offers for orders 201 and 202 together. The first transaction locks Sam and both orders. If it commits, the other sees a withdrawn offer. If it rolls back, the other may still win before expiry.
 
+<details>
+<summary>Sequence · Two acceptances compete for Sam's last slot</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+    end
+    box rgb(219,234,254) Dispatch
+        participant A as AcceptOfferHandler<br/>201
+        participant B as AcceptOfferHandler<br/>202
+        participant X as OfferAcceptanceUnitOfWork<br/>201
+        participant Y as OfferAcceptanceUnitOfWork<br/>202
+    end
+    par Order 201 request
+        H->>A: handle(principal, command201)
+        A->>X: begin()
+    and Order 202 request
+        H->>B: handle(principal, command202)
+        B->>Y: begin()
+    end
+    Note over A,Y: One possible lock order. The winner is not predetermined.
+    A->>X: lockScope(command201)
+    X-->>A: Sam and both affected orders locked
+    B->>Y: lockScope(command202)
+    Note over B,Y: Wait for the rider lock
+    Note over A,X: Recipient and eligibility checks pass
+    A->>X: acceptIfLive(facts, grant)
+    X-->>A: Last slot and withdrawal for order 202 staged
+    alt First transaction commits with required jobs
+        A->>X: commit()
+        A-->>H: Receipt for order 201
+        Y-->>B: Offer for order 202 withdrawn
+        B->>Y: rollback()
+        B-->>H: 409 after recipient check
+    else First transaction fails
+        A->>X: rollback()
+        A-->>H: No committed assignment
+        Y-->>B: Reloaded facts and available slot
+        B->>Y: now()
+        Y-->>B: Time after waiting
+        Note over B,Y: Resume normal acceptance checks, including expiry
+    end
+```
+
+</details>
+
 Follow the individual steps from [readiness](modules/orders.md#change-status) through [search](modules/dispatch.md#find-a-rider), [polling](modules/dispatch.md#list-offers) and [acceptance](modules/dispatch.md#accept-an-offer).
 
 ## Deadlines and derived results
@@ -97,5 +156,99 @@ Schedule freshness checks on assignment even when the position already exists. A
 2. **Complete.** Verify the live token and lease before writing and again at completion. Save business effects, successor jobs and `DONE` together. A failed final guard rolls everything back.
 3. **Merge.** If a [pending successor](database_design.md#conditional-uniqueness) exists, keep the earliest due time and newest compatible inputs. Merge abandoned work into that successor atomically. Fixed deadlines never move.
 4. **Recover.** Start with a 10-second lease, 5-second recovery scan and up to five attempts with capped backoff and jitter. Reclaim expired leases with new tokens. Mark malformed or exhausted work `FAILED` and alert operations.
+
+<details>
+<summary>Sequence · Claim, execute and complete a job</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Jobs
+        participant J as JobRunner
+    end
+    box rgb(219,234,254) Jobs
+        participant Q as JobQueue
+    end
+    box rgb(219,234,254) Dispatch
+        participant F as FindRiderJobHandler
+        participant W as DispatchSearchUnitOfWork
+    end
+    J->>J: runOnce(queue)
+    J->>Q: claimDue(queue, now)
+    Note over Q: Claim transaction records token and lease, then commits
+    Q-->>J: Claimed jobs or empty batch
+    loop Each claim, using FindRider as the example
+        J->>F: run(claim)
+        F->>W: begin()
+        Note over F,W: Verify live token before business locks and writes
+        Note over F,W: Stage offer or retry and any successor jobs
+        Note over Q,W: JobQueue.finish(work, claim) checks the lease in this transaction
+        alt Live token and lease
+            F->>W: commit()
+            W-->>F: Effects, successors and DONE committed
+            F-->>J: Completed
+        else Failed guard or write
+            F->>W: rollback()
+            F-->>J: No partial effects
+        end
+    end
+```
+
+</details>
+
+<details>
+<summary>Sequence · Reconcile work and recover expired leases</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Jobs
+        participant J as JobRunner
+    end
+    box rgb(219,234,254) Jobs
+        participant Q as JobQueue
+    end
+    J->>J: recoverExpired(now)
+    J->>Q: reconcile(now)
+    loop Each missing job or abandoned claim
+        Note over Q: Recheck durable facts in a recovery transaction
+        alt Valid pending successor
+            Note over Q: Merge earliest due time and newest compatible inputs
+        else Malformed or exhausted
+            Note over Q: Mark FAILED and alert operations
+        else Still needed
+            Note over Q: Restore eligible work, preserving fixed deadlines
+        end
+    end
+    alt Recovery commits
+        Q-->>J: Reconciled work available for fresh claims
+    else Storage failure
+        Q-->>J: Roll back failed attempt and retry recovery
+    end
+```
+
+</details>
 
 At startup and during recovery, reconcile missing searches, stale positions, overdue timers, expired offers and missing ETA work against the [recovery scenarios](../requirements/acceptance.md#recovery). Alert on load drift and reconcile against the assignment history. Never repair it by independently resetting the counter.
