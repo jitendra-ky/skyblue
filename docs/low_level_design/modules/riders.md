@@ -140,11 +140,199 @@ classDiagram
 
 Apply the [location checks](../contracts.md#rider-location) under the rider lock. A fresh stationary sample can renew presence. A duplicate cannot. After a gap of at least 60 seconds, start a new online period even if a timer is late.
 
+<details>
+<summary>Sequence · Accept or ignore a personal ping</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+    end
+    box rgb(219,234,254) Riders
+        participant P as ReportPositionHandler
+        participant R as RiderRules
+        participant W as RiderUnitOfWork
+    end
+    box rgb(255,237,213) Identity
+        participant A as Authorizer
+    end
+    box rgb(255,237,213) Dispatch
+        participant O as OfferCloser
+    end
+    H->>P: handle(principal, ping)
+    P->>A: authorize(principal, report, relation)
+    A-->>P: Rider matches path or denied
+    break Denied
+        P-->>H: No change
+    end
+    P->>W: begin()
+    P->>W: lockRider(id)
+    W-->>P: Previous position, period and affected offers
+    P->>R: acceptSample(previous, ping, now)
+    R-->>P: Reject, ignore or accept
+    alt Invalid, old or known duplicate
+        P->>W: rollback()
+        P-->>H: Error or unchanged revision
+    else Fresh sample
+        P->>W: savePosition(position)
+        W-->>P: New revision and online period
+        opt Lost range or prior online period
+            P->>W: invalidateOffers(ids)
+            loop Each affected offer once
+                P->>O: closeOffer(work, offer, reason)
+                O-->>P: Withdrawal and any replacement search staged
+            end
+        end
+        P->>W: schedule(CheckPresence)
+        loop Each affected active order
+            Note over P,W: Advance affected order revision
+            P->>W: schedule(RefreshEta)
+            P->>W: schedule(CheckFreshness at both thresholds)
+        end
+        opt Eligibility improves
+            P->>W: schedule(WakeNearby)
+        end
+        alt Writes and jobs staged
+            P->>W: commit()
+            P-->>H: Accepted with revision
+        else Failed write or scheduling
+            P->>W: rollback()
+            P-->>H: No partial update
+        end
+    end
+```
+
+</details>
+
 `invalidateOffers` and `closeOffer` coordinate a single withdrawal in the [same transaction](../transactions.md#shared-transaction). [Tracking](tracking.md#refresh-the-eta) and [nearby searches](dispatch.md#wake-nearby-searches) run after commit.
 
 ### Lose and regain contact
 
 At 40 seconds of silence Sam receives an offer. After another 20 seconds Sam goes offline with 10 seconds left on the offer. Withdraw it and retain any active delivery. Use receipt time here and observation time for [customer visibility](tracking.md#check-position-freshness).
+
+<details>
+<summary>Sequence · Recheck the presence timer</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Jobs
+        participant J as JobRunner
+    end
+    box rgb(219,234,254) Riders
+        participant C as CheckPresenceJobHandler
+        participant R as RiderRules
+        participant W as RiderUnitOfWork
+    end
+    box rgb(255,237,213) Dispatch
+        participant O as OfferCloser
+    end
+    J->>C: run(claim)
+    C->>W: begin()
+    C->>W: lockRider(id)
+    W-->>C: Position, period, offers and deliveries
+    break Position data unavailable
+        C->>W: rollback()
+        C-->>J: Retry without declaring inactivity
+    end
+    C->>R: isOnline(position, now)
+    R-->>C: Presence by receipt time
+    alt Revision or period changed
+        Note over C,W: Superseded claim, leave rider unchanged
+    else Still online
+        Note over C,W: No withdrawal before cutoff
+    else Same period and at least 60 seconds silent
+        C->>W: invalidateOffers(ids)
+        loop Each outstanding invitation
+            C->>O: closeOffer(work, offer, reason)
+            O-->>C: Withdrawal and eligible retry staged
+        end
+        Note over C,W: Flag affected deliveries and retain assignments
+    end
+    Note over C,W: Commit with job completion or roll back on failed guard
+    C-->>J: Completion outcome
+```
+
+</details>
+
+<details>
+<summary>Sequence · Resume contact after a gap</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+    end
+    box rgb(219,234,254) Riders
+        participant P as ReportPositionHandler
+        participant W as RiderUnitOfWork
+        participant R as RiderRules
+    end
+    box rgb(255,237,213) Dispatch
+        participant O as OfferCloser
+    end
+    H->>P: handle(principal, ping)
+    Note over P,W: Authorized ping, inside the position transaction
+    P->>W: lockRider(id)
+    W-->>P: Previous period and revision
+    P->>R: acceptSample(previous, ping, now)
+    R-->>P: Sample decision
+    alt Accepted after at least 60 seconds
+        P->>W: savePosition(position)
+        W-->>P: New period and revision
+        loop Old offers still open
+            P->>O: closeOffer(work, offer, reason)
+            O-->>P: Old invitation invalidated
+        end
+        P->>W: schedule(CheckPresence)
+        opt New availability
+            P->>W: schedule(WakeNearby)
+        end
+        Note over P,W: Stage affected tracking jobs as for any accepted ping
+        P->>W: commit()
+        P-->>H: Accepted, previous offers stay invalid
+    else Old or invalid sample
+        P->>W: rollback()
+        P-->>H: Presence unchanged
+    end
+```
+
+</details>
 
 ## Testing in isolation
 
