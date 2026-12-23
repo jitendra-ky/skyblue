@@ -6,7 +6,7 @@
 
 ## Seven business modules
 
-All seven modules run inside the same application. The API and the worker call them in process.
+Each guide has one class diagram and a sequence diagram for each workflow. All seven modules run inside the same application. The API and the worker call them in process.
 
 | Module | What to follow | Isolated example |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ All seven modules run inside the same application. The API and the worker call t
 
 **Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation
 
-Class namespaces identify owners. For example, `Authorizer` is green in Identity and orange in Orders. Infrastructure stays grey. Module class diagrams abbreviate method parameters. The [complete diagram](class_diagram.mmd) shows each type once in its owner's color with full parameter lists. Zoom in on dense diagrams to follow individual arrows.
+Class namespaces and sequence boxes identify owners. For example, `Authorizer` is green in Identity and orange in Orders. Infrastructure stays grey. Module class diagrams abbreviate method parameters. The [complete diagram](class_diagram.mmd) shows each type once in its owner's color with full parameter lists. Zoom in on dense diagrams to follow individual arrows.
 
 | Class notation | Meaning | Example |
 | --- | --- | --- |
@@ -33,11 +33,13 @@ Class namespaces identify owners. For example, `Authorizer` is green in Identity
 
 No shared or exclusively owned parts are specified, so the diagrams use neither aggregation nor composition. A namespace records responsibility for a type. It says nothing about the lifetime of its instances.
 
+**Sequence diagrams.** Solid arrows call operations, open arrowheads send stream events and dashed arrows return results. Expand a sequence in any guide to see its participants. Notes describe effects where the interfaces omit a storage method. A scheduled job becomes available only after commit. Each worker sequence starts with a claimed job and uses the [same claim and completion checks](transactions.md#worker-recovery). A nested effect shares the [initiator's transaction](transactions.md#shared-transaction).
+
 ### UML details to confirm
 
 - **Handler lifetimes.** Startup registers HTTP and job entry points. The diagrams show invocation dependencies. Confirm whether `HttpRoutes` or `JobRunner` actually keeps handler instances between calls. A stored instance would warrant an association. The [per-attempt binding](#dependency-injection) still applies.
-- **Dispatch writes.** `OfferEffects` receives the caller's work, but the existing persistence contracts do not name the adapter for closing an offer or releasing an assignment.
-- **Worker completion.** `JobQueue.finish(work, claim)` must run inside the job's write transaction. The current contracts leave its call site unspecified.
+- **Dispatch writes.** `OfferEffects` receives the caller's work, but the existing persistence contracts do not name the adapter for closing an offer or releasing an assignment. The [Dispatch sequences](modules/dispatch.md#close-an-offer-or-release-a-slot) show the required effects without assigning them to a repository.
+- **Worker completion.** `JobQueue.finish(work, claim)` must run inside the job's write transaction. The current contracts leave its call site unspecified. The [completion sequence](transactions.md#worker-recovery) marks that constraint without adding a queue dependency to each handler.
 - **Read access.** `Authorizer` takes a trusted relationship. The read, stream and support handlers need that fact before returning data or invoking the model. The current signatures do not specify how the initial relationship is loaded.
 
 ## Module interactions

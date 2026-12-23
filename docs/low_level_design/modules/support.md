@@ -161,19 +161,222 @@ classDiagram
 
 Bind the verified actor and explicit order before any model call. Enforce the [required tools](../contracts.md#tool-calls) even when the model omits them. Audit each call using restricted metadata. Keep model calls outside database transactions.
 
+<details>
+<summary>Sequence · Answer from verified facts or fall back</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+    end
+    box rgb(219,234,254) Support
+        participant Q as AskSupportHandler
+        participant M as SupportModel
+        participant T as SupportTools
+        participant W as ToolAuditWriter
+    end
+    box rgb(255,237,213) Identity
+        participant A as Authorizer
+    end
+    H->>Q: handle(principal, question)
+    Q->>A: authorize(principal, ask, relation)
+    A-->>Q: Access decision for explicit order
+    break Missing scope or denied
+        Q-->>H: Reject without tools or model calls
+    end
+    Q->>M: requestTools(question)
+    M-->>Q: Proposed calls or model unavailable
+    loop Initial pass and at most one refresh on change
+        Q->>T: getOrderSnapshot(scope)
+        T-->>Q: Authorized snapshot or failure
+        Q->>W: recordCall(snapshot metadata)
+        W-->>Q: Audit outcome
+        break Cannot verify current order
+            Q-->>H: 503 if unavailable, no disclosure if access lost
+        end
+        opt Delay or combined question
+            Q->>T: getDelayAssessment(scope, snapshot)
+            T-->>Q: Supported explanation or insufficient evidence
+            Q->>W: recordCall(assessment metadata)
+            W-->>Q: Audit outcome
+        end
+        opt Model available
+            Q->>M: explain(facts)
+            M-->>Q: Proposed wording or failure
+        end
+        Q->>A: authorize(principal, ask, relation)
+        A-->>Q: Current access
+        break Authorization lost
+            Q-->>H: Withhold answer
+        end
+        Q->>T: getOrderSnapshot(scope)
+        T-->>Q: Latest revision and freshness or unavailable
+        Q->>W: recordCall(recheck metadata)
+        break Recheck failed or access lost
+            Q-->>H: Unavailable or denied, no stale answer
+        end
+        break Stable verified facts
+            Q-->>H: Checked wording or factual fallback
+        end
+        Note over Q,T: Changed facts allow one refresh only
+    end
+    Q-->>H: Latest verified facts only if still changing after refresh
+```
+
+</details>
+
 #### Read the scoped snapshot
 
 Use the same [authorized view](tracking.md#read-a-snapshot) as Tracking. Never let a question, note or model response change the bound scope.
 
+<details>
+<summary>Sequence · Get order facts for a tool call</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(219,234,254) Support
+        participant Q as AskSupportHandler
+        participant T as SupportTools
+    end
+    box rgb(255,237,213) Tracking
+        participant S as OrderSnapshotReader
+    end
+    Q->>T: getOrderSnapshot(scope)
+    Note over T,S: Short read for the bound order and observation time
+    T->>S: readSnapshot(principal, orderId, asOf)
+    S-->>T: Authorized view, access lost or unavailable
+    alt Current permitted view
+        T-->>Q: Verified facts without exact GPS or unrelated deliveries
+    else Denied or failed
+        T-->>Q: No usable snapshot
+    end
+```
+
+</details>
+
 ### Explain a changed ETA
 
 For [order 101](../../requirements/acceptance.md#eta-and-support), the first ETA was 12:23. Pickup added two minutes and travel increased by five. The new ETA at 12:15 is 12:30. Explain a seven-minute forecast change without promising a deadline or blaming traffic.
+
+<details>
+<summary>Sequence · Assess the change at the snapshot revision</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(219,234,254) Support
+        participant Q as AskSupportHandler
+        participant T as SupportTools
+        participant D as DelayEvidenceReader
+        participant R as DelayRules
+    end
+    Q->>T: getDelayAssessment(scope, snapshot)
+    T->>D: readAt(orderId, revision, asOf)
+    D-->>T: Matching evidence or unavailable
+    alt Matching observation
+        T->>R: assessDelay(snapshot, evidence, asOf)
+        R-->>T: Stage, measured changes and supported contributors
+        alt First ETA exists
+            T-->>Q: Compare forecast or actual delivery with first ETA
+        else No baseline
+            T-->>Q: Current stage and measured wait only
+        end
+    else No comparable evidence
+        T-->>Q: Omit disputed causes, keep verified order facts
+    end
+    Note over Q,R: Read only. No operational assessment write.
+```
+
+</details>
 
 The [delay code table](../contracts.md#delay-evidence) defines each reason. A tracking gap alone cannot explain a delivery delay.
 
 ### Classify for operations
 
 A milestone, search outcome, estimate or time boundary can trigger the job. It uses the same rules as the tools. It makes no model calls and never schedules itself.
+
+<details>
+<summary>Sequence · Guard an operations assessment</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Jobs
+        participant J as JobRunner
+    end
+    box rgb(219,234,254) Support
+        participant C as AssessDelayJobHandler
+        participant D as DelayEvidenceReader
+        participant R as DelayRules
+        participant W as DelayAssessmentUnitOfWork
+    end
+    J->>C: run(claim)
+    C->>D: readAt(orderId, revision, asOf)
+    D-->>C: Evidence for the current observation or unavailable
+    break No verifiable observation
+        C-->>J: Retry without replacing prior assessment
+    end
+    C->>R: assessDelay(snapshot, evidence, asOf)
+    R-->>C: Evidence-based assessment
+    C->>W: begin()
+    C->>W: saveAssessmentIfCurrent(assessment)
+    W-->>C: Staged or superseded by newer facts
+    alt Current claim
+        Note over C,W: Commit completion and any current assessment together
+        C-->>J: Saved or stale result discarded
+    else Lost claim
+        C->>W: rollback()
+        C-->>J: No result published
+    end
+```
+
+</details>
 
 ## Testing in isolation
 

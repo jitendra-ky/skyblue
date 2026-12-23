@@ -171,17 +171,226 @@ classDiagram
 
 The customer gets a full snapshot on connection and reconnect. A closed order produces one terminal view. Release the database connection between reads. The [stream contract](../contracts.md#tracking-stream) defines ordering, null fields and event IDs.
 
+<details>
+<summary>Sequence · Open or reconnect a stream</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+    end
+    box rgb(219,234,254) Tracking
+        participant T as TrackOrderHandler
+    end
+    box rgb(220,252,231) Tracking
+        participant S as OrderSnapshotReader
+    end
+    box rgb(219,234,254) Tracking
+        participant B as SubscriptionHub
+    end
+    box rgb(255,237,213) Identity
+        participant A as Authorizer
+    end
+    H->>T: handle(principal, orderId)
+    T->>A: authorize(principal, track, relation)
+    A-->>T: Current ownership decision
+    break Denied
+        T-->>H: No stream or order data
+    end
+    T->>S: readSnapshot(principal, orderId, asOf)
+    S-->>T: Current authorized view or failure
+    alt Missing, inaccessible or unavailable
+        T-->>H: Request error before streaming
+    else Already closed
+        T-->>H: Cleared terminal snapshot and EOF
+    else Open
+        T-->>H: Full snapshot with cursor
+        T->>B: subscribe(scope, cursor)
+        B-->>T: Subscription ready for immediate catch-up
+    end
+    Note over H,B: No transaction remains open for the stream
+```
+
+</details>
+
 #### Read a snapshot
 
 [Orders](orders.md#read-an-order), Tracking and [Support](support.md#answer-a-question) all use `OrderSnapshotReader`. Its implementation uses the same visibility rules as the live feed.
+
+<details>
+<summary>Sequence · Project one authorized view</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(219,234,254) Tracking
+        participant T as TrackOrderHandler
+    end
+    box rgb(229,231,235) Tracking
+        participant S as SqlOrderSnapshotReader
+    end
+    box rgb(219,234,254) Tracking
+        participant R as TrackingRules
+    end
+    Note over T,S: Call via OrderSnapshotReader, short read only
+    T->>S: readSnapshot(principal, orderId, asOf)
+    alt Order missing or scope lost
+        S-->>T: No permitted view
+    else Authorized
+        S->>R: visibleTracking(facts, asOf)
+        R-->>S: Allowed live fields or cleared values
+        S-->>T: View with revision and observation time
+    end
+```
+
+</details>
 
 #### Publish changes and close the stream
 
 Check immediately after registration to catch a change during setup. Recheck age at send time even during silence. The [slow-stream decision](../../README.md#unresolved-conflicts) remains open.
 
+<details>
+<summary>Sequence · Catch up, publish and unsubscribe</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Http
+        participant H as HttpRoutes
+    end
+    box rgb(219,234,254) Tracking
+        participant T as TrackOrderHandler
+        participant B as SubscriptionHub
+        participant S as OrderStreamReader
+        participant R as TrackingRules
+    end
+    loop Immediately, then every 500 ms while subscribed
+        B->>S: changedViews(scopes, cursors)
+        S-->>B: Batch of changed views or read failure
+        Note over B,S: Release the read connection
+        break Access lost, disconnect or stream failure
+            T->>B: unsubscribe(scope)
+            B-->>T: Removed
+            T-->>H: End feed
+        end
+        loop Each changed view or time-only visibility change
+            B->>B: publishLatest(view)
+            B->>R: visibleTracking(facts, asOf)
+            R-->>B: Fields allowed at send time
+            break Closed
+                B-->>T: Final view replaces buffered updates
+                T--)H: Terminal frame with live fields cleared
+                T->>B: unsubscribe(scope)
+                B-->>T: Removed
+                T-->>H: EOF
+            end
+            alt Newer revision or visibility phase
+                B-->>T: Current view
+                T--)H: Order frame, including nulls
+            else Older frame
+                Note over B: Discard without publishing
+            end
+        end
+    end
+```
+
+</details>
+
 ### Refresh the ETA
 
 Assignment, a new usable position, pickup, a route change or recovery can trigger a refresh. Calculate outside the write lock. Recheck [all input versions](../transactions.md#deadlines-and-derived-results) so a calculation started before pickup cannot restore a trip to the kitchen.
+
+<details>
+<summary>Sequence · Estimate from current inputs and guard the write</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Jobs
+        participant J as JobRunner
+    end
+    box rgb(219,234,254) Tracking
+        participant F as RefreshEtaJobHandler
+        participant W as TrackingUnitOfWork
+        participant R as TrackingRules
+        participant E as EtaEstimator
+    end
+    J->>F: run(claim)
+    F->>W: inputs(orderId)
+    W-->>F: Assignment, stage, position, route and versions
+    opt Usable inputs and active assignment
+        F->>E: estimate(route, at, settings)
+        E-->>F: Arrival estimate or unsupported
+    end
+    F->>W: begin()
+    Note over F,W: Verify claim and current inputs under lock
+    F->>R: visibleTracking(facts, asOf)
+    R-->>F: Visibility decision
+    alt Current and supported
+        F->>W: saveIfCurrent(facts, estimate)
+        W-->>F: Saved or superseded
+    else Unsupported or stale
+        F->>W: clearIfStale(facts, now)
+        W-->>F: Cleared or unchanged
+    end
+    alt Inputs changed while calculating
+        Note over F,W: Discard obsolete result, requeue newer inputs if needed
+    else Material estimate change
+        F->>W: schedule(AssessDelay)
+        opt First reliable expected pickup before collection
+            F->>W: schedule(CheckPickup)
+        end
+    end
+    Note over F,W: Commit with completion or roll back on lost claim
+    F-->>J: Refresh outcome
+```
+
+</details>
 
 ### ETA calculation
 
@@ -193,13 +402,151 @@ Assignment, a new usable position, pickup, a route change or recovery can trigge
 - Keep the original expected pickup for comparison. When that time passes with no reliable revised wait, withhold the ETA. Reject impossible jumps, avoid deriving speed from one noisy pair of points and withhold a precise ETA if stop order materially changes it.
 - Use an absolute instant across midnight. Round only for display and never show negative time remaining. Recheck [input versions](../transactions.md#deadlines-and-derived-results) before saving.
 
+<details>
+<summary>Sequence · Calculate the remaining journey</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(219,234,254) Tracking
+        participant F as RefreshEtaJobHandler
+        participant D as DistanceEstimator
+    end
+    Note over F,D: Via EtaEstimator, outside write locks
+    F->>D: estimate(route, at, settings)
+    alt Unreliable route, speed or pickup wait
+        D-->>F: No supported estimate
+    else Reliable inputs
+        opt Before pickup
+            Note over D: Keep the kitchen leg and pickup allowance in the route
+        end
+        loop Remaining legs and known stops in order
+            Note over D: Add adjusted travel and each remaining service time once
+        end
+        D-->>F: Absolute arrival instant
+    end
+```
+
+</details>
+
 ### Check position freshness
 
 Use observation age for visibility. [Rider presence](riders.md#lose-and-regain-contact) uses receipt time. A timer never renews GPS or removes an assignment.
 
+<details>
+<summary>Sequence · Apply the 15 and 60 second thresholds</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Jobs
+        participant J as JobRunner
+    end
+    box rgb(219,234,254) Tracking
+        participant C as CheckFreshnessJobHandler
+        participant W as TrackingUnitOfWork
+        participant R as TrackingRules
+    end
+    J->>C: run(claim)
+    C->>W: begin()
+    C->>W: inputs(orderId)
+    W-->>C: Current assignment, position revision and age
+    alt Assignment or revision changed
+        Note over C,W: Ignore obsolete timer
+    else Same source
+        C->>R: visibleTracking(facts, asOf)
+        R-->>C: Visible point and ETA policy
+        alt At least 60 seconds old or unverifiable
+            C->>W: clearIfStale(facts, now)
+            W-->>C: Status only
+        else At least 15 seconds old
+            C->>W: clearIfStale(facts, now)
+            W-->>C: Aged point without live ETA
+        else Still fresh
+            Note over C,W: No premature clearing
+        end
+        opt Material visibility change
+            Note over W: Advance revision and preserve first ETA
+            C->>W: schedule(AssessDelay)
+        end
+    end
+    Note over C,W: Commit with completion or roll back on lost claim
+    C-->>J: Visibility outcome
+```
+
+</details>
+
 ### Check expected pickup
 
 Preserve the original expected pickup. A missed estimate alone cannot establish custody.
+
+<details>
+<summary>Sequence · Recheck a missed pickup</summary>
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    actorBkg: "transparent"
+    actorBorder: "#64748b"
+    actorTextColor: "#172B40"
+    signalColor: "#334155"
+    signalTextColor: "#172B40"
+  sequence:
+    mirrorActors: false
+---
+sequenceDiagram
+    box rgb(229,231,235) Jobs
+        participant J as JobRunner
+    end
+    box rgb(219,234,254) Tracking
+        participant C as CheckPickupJobHandler
+        participant W as TrackingUnitOfWork
+        participant R as TrackingRules
+    end
+    J->>C: run(claim)
+    C->>W: begin()
+    C->>W: inputs(orderId)
+    W-->>C: Assignment, stage and pickup expectation
+    alt Same active assignment, due and still awaiting pickup
+        C->>R: visibleTracking(facts, asOf)
+        R-->>C: Current ETA support
+        opt No reliable revised wait
+            C->>W: clearIfStale(facts, now)
+            W-->>C: Current estimate withheld, baseline retained
+        end
+        C->>W: schedule(AssessDelay)
+    else Already picked up, replaced or closed
+        Note over C,W: No wait recorded for this claim
+    end
+    Note over C,W: Commit with completion or roll back on failed guard
+    C-->>J: Pickup check outcome
+```
+
+</details>
 
 ## Testing in isolation
 

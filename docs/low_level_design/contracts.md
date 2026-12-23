@@ -118,6 +118,8 @@ Bind the authorized actor and order on the server before contacting the model. R
 | `get_order_snapshot` | Authorized status, revision, observation time, payment and review facts, assignment, freshness, ETA and terminal times. Exclude precise coordinates and unrelated deliveries. |
 | `get_delay_assessment` | First ETA, current change or actual arrival, relevant milestones and supported reasons at the same revision and time. Recompute from matching evidence if the saved assessment is behind. |
 
+See the [answer sequence](modules/support.md#answer-a-question), [snapshot tool](modules/support.md#read-the-scoped-snapshot) and [delay tool](modules/support.md#explain-a-changed-eta) for the call order and failure paths.
+
 ### Delay evidence
 
 Keep the stage, timing, contributors and location quality separate. Show code-level evidence only to an authorized admin for the specified order.
