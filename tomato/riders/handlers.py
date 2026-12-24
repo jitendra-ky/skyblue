@@ -10,11 +10,12 @@ from tomato.shared.types import Row
 from tomato.shared.unit_of_work import UnitOfWork
 
 from .rules import RiderRules
+from .types import PositionUpdate
 
 
 class RiderUnitOfWork(UnitOfWork, Protocol):
     async def lock_rider(self, rid: int) -> tuple[Row, Row | None]: ...
-    async def save_position(self, rid: int, sample: Row) -> bool: ...
+    async def save_position(self, rid: int, sample: Row) -> PositionUpdate: ...
     async def affected(self, rid: int) -> tuple[list[Row], list[Row]]: ...
     async def change(
         self,
@@ -38,12 +39,12 @@ class ReportPositionHandler:
     async def handle(self, principal: Principal, rider_id: int, ping: Row) -> Row:
         self.access.require(principal, "report", dict(rider_id=rider_id))
         rider, previous = await self.work.lock_rider(rider_id)
-        now = await self.work.now()
+        now = rider["observed"]
         sample = self.rules.accept_sample(previous, ping, now)
         if not sample:
             return {"accepted": False, "revision": previous["revision"] if previous else 0}
-        improved = await self.work.save_position(rider_id, sample)
-        offers, active = await self.work.affected(rider_id)
+        update = await self.work.save_position(rider_id, sample)
+        offers, active = await self.work.affected(rider_id) if update.affected else ([], [])
         for offer in offers:
             if offer["online_epoch"] != sample["online_epoch"] or not offer["in_range"]:
                 await self.closer.close_offer(self.work, offer["id"], "LOST_ELIGIBILITY")
@@ -63,7 +64,9 @@ class ReportPositionHandler:
             position_revision=sample["revision"],
             epoch=sample["online_epoch"],
         )
-        if self.rules.has_slot(rider) and (not self.rules.is_online(previous, now) or improved):
+        if self.rules.has_slot(rider) and (
+            not self.rules.is_online(previous, now) or update.improved
+        ):
             self.work.schedule("WakeNearby", rider_id)
         return {"accepted": True, "revision": sample["revision"]}
 

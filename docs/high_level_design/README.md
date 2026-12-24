@@ -43,7 +43,7 @@ Python and FastAPI are agreed. Supporting tools and hosting below are the propos
 | Jobs | A PostgreSQL queue makes enqueue atomic with the order. We own [leases and recovery](../low_level_design/transactions.md#worker-recovery). An in-process task could vanish on restart. A separate broker would need a reliable handoff such as a transactional outbox. |
 | Tracking | SSE suits a one-way feed. Revisit WebSockets if frequent two-way messages need one connection. |
 | Authentication | PyJWT for people, standard Python HMAC for the provider. Isolate evaluation credentials and keep secrets outside the image. |
-| Support | OpenAI Responses API via the Python SDK and a replaceable adapter. Benchmark GPT-5 mini for tool use, latency and cost. Python rules classify delay evidence. |
+| Support | Amazon Bedrock Converse via LangChain and a replaceable adapter. The default model is Amazon Nova Lite. Python rules classify delay evidence. |
 
 **Connection budget.** Start with one Uvicorn process per API instance. At 300 subscribed orders, individual 500 ms polls would require 600 queries per second. One batch per tick needs two revision queries per second plus reads for changed views. Share results for the same order locally. Measure pool wait and event-loop lag before adding processes. Notifications can wake readers if polling becomes expensive.
 

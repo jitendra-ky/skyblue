@@ -60,6 +60,14 @@ class PricingRules:
 
 
 class OrderRules:
+    def is_next(self, current: str, target: str) -> bool:
+        return {
+            "PLACED": "ACCEPTED",
+            "ACCEPTED": "READY",
+            "READY": "PICKED_UP",
+            "PICKED_UP": "DELIVERED",
+        }.get(current) == target
+
     def pending_deadline(self, facts: Row) -> datetime | None:
         if facts["status"] == "PLACED":
             if facts.get("paid_at"):
@@ -90,16 +98,7 @@ class OrderRules:
             return reason or principal.role + "_CANCELLED"
         if reason is not None:
             raise Refusal(422, "UNEXPECTED_REASON")
-        if (
-            not facts.get("paid_at")
-            or {
-                "ACCEPTED": "PLACED",
-                "READY": "ACCEPTED",
-                "PICKED_UP": "READY",
-                "DELIVERED": "PICKED_UP",
-            }.get(target)
-            != current
-        ):
+        if not facts.get("paid_at") or not self.is_next(current, target):
             raise Refusal(409, "INVALID_TRANSITION")
         if target in {"PICKED_UP", "DELIVERED"} and facts.get("rider_id") != principal.id:
             raise Refusal(409, "NO_ASSIGNMENT")

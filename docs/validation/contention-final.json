@@ -1,0 +1,332 @@
+{
+  "scenario": "contention",
+  "riders": 100,
+  "apis": 4,
+  "workers": 1,
+  "elapsed_s": 4.774,
+  "misses": {
+    "P3.initial": 0,
+    "service.P3.initial": 0,
+    "P3": 0,
+    "service.P3": 0,
+    "service.P2.create": 0,
+    "P2.create": 0,
+    "service.P2.webhook": 0,
+    "P2.webhook": 0,
+    "service.P2.ACCEPTED": 0,
+    "P2.ACCEPTED": 0,
+    "service.P2.READY": 0,
+    "P2.READY": 17,
+    "P3.synchronized": 0,
+    "service.P3.synchronized": 0,
+    "service.P1.offers": 0,
+    "P1.offers": 0,
+    "service.P2.accept": 0,
+    "P2.accept": 0,
+    "P3.moving": 0,
+    "service.P3.moving": 0,
+    "service.P2.PICKED_UP": 0,
+    "P2.PICKED_UP": 0,
+    "service.P2.DELIVERED": 0,
+    "P2.DELIVERED": 0,
+    "P4": 4,
+    "P6": 0
+  },
+  "summary": {
+    "duplicate": 0,
+    "overload": 0,
+    "failed": 0,
+    "orders": 100,
+    "grants": 100,
+    "paid": 100,
+    "eta_count": 100,
+    "eta_error_s": 882.87532151
+  },
+  "requests": {
+    "eval.200": 100,
+    "ping.200": 243,
+    "P2.create.201": 100,
+    "P2.webhook.200": 100,
+    "P2.ACCEPTED.200": 100,
+    "P2.READY.200": 100,
+    "P1.offers.200": 314,
+    "P2.accept.200": 100,
+    "P2.PICKED_UP.200": 100,
+    "P2.DELIVERED.200": 100
+  },
+  "measurements": {
+    "service.eval": {
+      "p50": 153.27,
+      "p95": 246.39,
+      "p99": 251.62,
+      "max": 252.52,
+      "n": 100
+    },
+    "eval": {
+      "p50": 220.61,
+      "p95": 317.51,
+      "p99": 323.19,
+      "max": 328.24,
+      "n": 100
+    },
+    "service.ping": {
+      "p50": 240.93,
+      "p95": 332.39,
+      "p99": 387.83,
+      "max": 411.02,
+      "n": 243
+    },
+    "ping": {
+      "p50": 303.45,
+      "p95": 440.43,
+      "p99": 458.41,
+      "max": 460.94,
+      "n": 243
+    },
+    "P3.initial": {
+      "p50": 341.17,
+      "p95": 452.65,
+      "p99": 456.69,
+      "max": 459.04,
+      "n": 100
+    },
+    "service.P3.initial": {
+      "p50": 294.58,
+      "p95": 347.84,
+      "p99": 399.06,
+      "max": 416.87,
+      "n": 100
+    },
+    "P3": {
+      "p50": 307.74,
+      "p95": 441.76,
+      "p99": 459.38,
+      "max": 462.48,
+      "n": 243
+    },
+    "service.P3": {
+      "p50": 249.19,
+      "p95": 344.08,
+      "p99": 399.06,
+      "max": 416.87,
+      "n": 243
+    },
+    "service.P2.create": {
+      "p50": 20.47,
+      "p95": 34.88,
+      "p99": 48.01,
+      "max": 49.94,
+      "n": 100
+    },
+    "P2.create": {
+      "p50": 23.23,
+      "p95": 37.15,
+      "p99": 51.42,
+      "max": 51.49,
+      "n": 100
+    },
+    "service.P2.webhook": {
+      "p50": 22.62,
+      "p95": 34.33,
+      "p99": 48.48,
+      "max": 53.68,
+      "n": 100
+    },
+    "P2.webhook": {
+      "p50": 24.5,
+      "p95": 37.04,
+      "p99": 49.97,
+      "max": 56.58,
+      "n": 100
+    },
+    "service.P2.ACCEPTED": {
+      "p50": 17.32,
+      "p95": 29.36,
+      "p99": 31.24,
+      "max": 33.96,
+      "n": 100
+    },
+    "P2.ACCEPTED": {
+      "p50": 18.77,
+      "p95": 30.6,
+      "p99": 32.7,
+      "max": 35.56,
+      "n": 100
+    },
+    "service.P2.READY": {
+      "p50": 283.93,
+      "p95": 396.47,
+      "p99": 403.99,
+      "max": 404.53,
+      "n": 100
+    },
+    "P2.READY": {
+      "p50": 379.12,
+      "p95": 534.28,
+      "p99": 546.53,
+      "max": 549.09,
+      "n": 100
+    },
+    "P3.synchronized": {
+      "p50": 327.47,
+      "p95": 441.76,
+      "p99": 460.63,
+      "max": 462.48,
+      "n": 100
+    },
+    "service.P3.synchronized": {
+      "p50": 233.35,
+      "p95": 306.26,
+      "p99": 309.32,
+      "max": 309.5,
+      "n": 100
+    },
+    "service.P1.offers": {
+      "p50": 28.74,
+      "p95": 39.92,
+      "p99": 46.15,
+      "max": 52.45,
+      "n": 314
+    },
+    "P1.offers": {
+      "p50": 30.4,
+      "p95": 41.56,
+      "p99": 51.98,
+      "max": 58.15,
+      "n": 314
+    },
+    "client.ready_to_poll": {
+      "p50": 1558.53,
+      "p95": 2445.39,
+      "p99": 2521.32,
+      "max": 2553.38,
+      "n": 100
+    },
+    "service.P2.accept": {
+      "p50": 30.0,
+      "p95": 72.08,
+      "p99": 81.66,
+      "max": 84.6,
+      "n": 100
+    },
+    "P2.accept": {
+      "p50": 31.68,
+      "p95": 75.12,
+      "p99": 84.3,
+      "max": 88.45,
+      "n": 100
+    },
+    "client.ready_to_accept": {
+      "p50": 1583.75,
+      "p95": 2469.34,
+      "p99": 2546.47,
+      "max": 2581.27,
+      "n": 100
+    },
+    "P3.moving": {
+      "p50": 19.46,
+      "p95": 30.15,
+      "p99": 34.55,
+      "max": 34.55,
+      "n": 43
+    },
+    "service.P3.moving": {
+      "p50": 19.28,
+      "p95": 29.61,
+      "p99": 35.65,
+      "max": 35.65,
+      "n": 43
+    },
+    "service.P2.PICKED_UP": {
+      "p50": 19.47,
+      "p95": 26.91,
+      "p99": 30.88,
+      "max": 35.19,
+      "n": 100
+    },
+    "P2.PICKED_UP": {
+      "p50": 21.95,
+      "p95": 31.69,
+      "p99": 33.28,
+      "max": 37.29,
+      "n": 100
+    },
+    "service.P2.DELIVERED": {
+      "p50": 22.34,
+      "p95": 28.62,
+      "p99": 33.88,
+      "max": 38.31,
+      "n": 100
+    },
+    "P2.DELIVERED": {
+      "p50": 23.62,
+      "p95": 31.3,
+      "p99": 35.94,
+      "max": 39.53,
+      "n": 100
+    },
+    "drain_ms": {
+      "p50": 1.18,
+      "p95": 1.18,
+      "p99": 1.18,
+      "max": 1.18,
+      "n": 1
+    },
+    "P4": {
+      "p50": 1176.68,
+      "p95": 1973.54,
+      "p99": 2046.26,
+      "max": 2059.03,
+      "n": 100
+    },
+    "P6": {
+      "p50": 1210.27,
+      "p95": 1999.74,
+      "p99": 2075.68,
+      "max": 2087.65,
+      "n": 100
+    },
+    "supply.offer_ms": {
+      "p50": 784.87,
+      "p95": 1189.88,
+      "p99": 1192.71,
+      "max": 1194.66,
+      "n": 100
+    },
+    "supply.assignment_ms": {
+      "p50": 1196.94,
+      "p95": 1989.94,
+      "p99": 2063.39,
+      "max": 2078.07,
+      "n": 100
+    }
+  },
+  "checkpoints": [
+    {
+      "orders": 100,
+      "active": 100,
+      "delivered": 0,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 2.065
+    }
+  ],
+  "errors": [],
+  "resources": {
+    "peak_load": 1,
+    "max_active": 60,
+    "max_backlog": 170,
+    "max_lag_s": 1.644747,
+    "max_lock_waiters": 0,
+    "max_drift": 0,
+    "max_failed": 0,
+    "min_online": 100,
+    "peak_rss_mib": 472.9,
+    "end_rss_mib": 472.9,
+    "avg_rss_mib": 471.52,
+    "end_cpu_s": 27.29,
+    "samples": 4
+  }
+}

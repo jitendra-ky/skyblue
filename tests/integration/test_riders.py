@@ -45,3 +45,24 @@ async def test_nearest(app: Application, db: Database, people: list[Principal]) 
             )
         )
     assert await nearby() == []
+
+
+@pytest.mark.anyio
+async def test_inclusive_three_kilometres_in_all_directions(
+    app: Application, db: Database, people: list[Principal]
+) -> None:
+    rider = people[2]
+    await app.call(lambda h: h.report.handle(rider, rider.id, dict(lat=12, lng=77)))
+    for metres in (2999.999, 3000.0, 3000.0005):
+        for bearing in (0, 90, 180, 270):
+            async with db.sessions.begin() as s:
+                await s.execute(
+                    text("""UPDATE rider_positions
+                   SET position=ST_Project('POINT(77 12)'::geography,:metres,radians(:bearing))"""),
+                    {"metres": metres, "bearing": bearing},
+                )
+            rows = await transact(db, lambda tx: SqlRiderUnitOfWork(tx).nearby(12, 77))
+            assert [row["id"] for row in rows] == ([rider.id] if metres <= 3000 else []), (
+                metres,
+                bearing,
+            )

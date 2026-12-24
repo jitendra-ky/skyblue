@@ -5,8 +5,13 @@ from functools import partial
 
 from tomato.adapters.ai_model import BedrockAdapter
 from tomato.adapters.postgres.database import Database
-from tomato.adapters.postgres.dispatch import SqlDispatchRepository, SqlOfferAcceptanceUnitOfWork
+from tomato.adapters.postgres.dispatch import (
+    SqlDispatchRepository,
+    SqlInboxReader,
+    SqlOfferAcceptanceUnitOfWork,
+)
 from tomato.adapters.postgres.identity import SqlIdentityRepository
+from tomato.adapters.postgres.inbox import InboxLookup, InboxPoll
 from tomato.adapters.postgres.job_queue import SqlJobQueue
 from tomato.adapters.postgres.orders import SqlOrderUnitOfWork
 from tomato.adapters.postgres.payments import SqlPaymentUnitOfWork
@@ -25,6 +30,7 @@ from tomato.dispatch.job_handlers import (
 )
 from tomato.dispatch.rules import OfferRules
 from tomato.http.auth import JwtAuth
+from tomato.identity.contracts import Principal
 from tomato.identity.handlers import CreateEvalActorsHandler
 from tomato.identity.rules import AccessRules
 from tomato.orders.effects import OrderEffects
@@ -36,6 +42,7 @@ from tomato.payments.rules import PaymentRules
 from tomato.riders.handlers import CheckPresenceJobHandler, ReportPositionHandler
 from tomato.riders.rules import RiderRules
 from tomato.runner.runner import JobHandler, JobRunner
+from tomato.shared.types import Row
 from tomato.support.handlers import AskSupportHandler, AssessDelayJobHandler, SupportTools
 from tomato.support.rules import DelayRules
 from tomato.tracking.handlers import SubscriptionHub, TrackOrderHandler
@@ -51,6 +58,7 @@ class Application:
     def __init__(self, settings: Settings, db: Database) -> None:
         self.settings = settings
         self.db = db
+        self.inboxes = InboxLookup(db)
         access = AccessRules()
         rules = TrackingRules()
         self.reader = SqlOrderSnapshotReader(db, rules, access)
@@ -59,7 +67,7 @@ class Application:
         self.track = TrackOrderHandler(self.reader, self.hub, access)
         support = SqlSupportReader(db)
         model = None
-        if settings.aws_bearer_token_bedrock:
+        if settings.enable_model and settings.aws_bearer_token_bedrock:
             try:
                 model = BedrockAdapter(settings)
             except Exception as exc:
@@ -79,6 +87,24 @@ class Application:
 
     def bind(self, tx: Transaction) -> Handlers:
         return Handlers(tx, self.settings)
+
+    async def inbox(self, token: str, rider_id: int) -> Row:
+        reader = InboxPoll(self.inboxes)
+        actor = await JwtAuth(self.settings, reader).authenticate(token)
+        return await ListOffersHandler(reader, OfferRules(RiderRules()), AccessRules()).handle(
+            actor, rider_id
+        )
+
+    async def authorized[T](
+        self, token: str, operation: Callable[[Handlers, Principal], Awaitable[T]]
+    ) -> T:
+        """Recheck the actor in the business transaction, including on retries."""
+
+        async def invoke(h: Handlers) -> T:
+            actor = await h.auth.authenticate(token)
+            return await operation(h, actor)
+
+        return await self.call(invoke)
 
     async def call[T](self, operation: Callable[[Handlers], Awaitable[T]]) -> T:
         return await transact(self.db, lambda tx: operation(self.bind(tx)))
@@ -117,7 +143,7 @@ class Handlers:
         self.report = ReportPositionHandler(riders, availability, offers, self.access)
         self.jobs["CheckPresence"] = CheckPresenceJobHandler(riders, availability, offers)
         offer_rules = OfferRules(availability)
-        self.offers = ListOffersHandler(dispatch, offer_rules, self.access)
+        self.offers = ListOffersHandler(SqlInboxReader(tx), offer_rules, self.access)
         self.accept = AcceptOfferHandler(
             SqlOfferAcceptanceUnitOfWork(tx, riders), offer_rules, offers, self.access
         )

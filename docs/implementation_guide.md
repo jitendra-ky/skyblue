@@ -1,6 +1,6 @@
 # Implementation Milestones
 
-Each milestone should have a **clear scope and independently verifiable completion criteria**.
+Each milestone has its own feature branch, test record and merge into local `main`. See the [implementation record](#implementation-record) and [M12 validation report](validation.md) for results, earlier failed runs and outstanding external checks. M13 and M14 are outside this implementation.
 
 ### M1 — Project Foundation
 - Set up directory structure, dependencies, configuration, Docker, linting and testing framework.
@@ -64,14 +64,14 @@ Each milestone should have a **clear scope and independently verifiable completi
 
 Every milestone must satisfy the following checklist before being marked complete.
 
-- [ ] Implementation matches the agreed LLD.
-- [ ] Relevant unit tests pass.
-- [ ] Relevant integration tests pass.
-- [ ] Edge cases and failure scenarios are covered.
-- [ ] Previous milestone tests still pass.
-- [ ] Linting and formatting checks pass.
-- [ ] Documentation reflects implementation changes.
-- [ ] Completion criteria are verified with recorded test results.
+- [x] Implementation follows the LLD with the [agreed decisions](README.md#implementation-decisions).
+- [x] Relevant unit tests pass.
+- [x] Relevant integration tests pass on real PostgreSQL and PostGIS.
+- [x] Edge cases and failure scenarios are covered.
+- [x] Previous milestone tests still pass.
+- [x] Linting, formatting and type checks pass.
+- [x] Documentation reflects implementation changes.
+- [ ] All verification is complete. Local results are recorded. The live P9 latency check is blocked by Bedrock throttling and Docker verification awaits GitHub Actions.
 
 **Development strategy:** Complete business modules using direct handler-level tests before introducing the API layer. Use test doubles for unfinished dependencies and real PostgreSQL for database and concurrency verification.
 
@@ -168,10 +168,11 @@ orders/
 ├── types.py           # Commands, results and data types
 └── exceptions.py      # Module-specific exceptions
 
-this is the directory structure that we should follow not strict, just an idea
+The structure above is illustrative. The implementation keeps HTTP adapters in `tomato/http`, SQL repositories in `tomato/adapters/postgres`, and the application composition root in `tomato/bootstrap.py`.
+
 ## Implementation record
 
-Counts are cumulative pytest results on Windows x64 with Python 3.12.8, PostgreSQL 17.12 and PostGIS 3.7. Each row includes a successful Ruff check and format check unless noted. The isolated databases are local. Docker runs in GitHub Actions only.
+Counts are milestone pytest runs on Windows x64 with Python 3.12.8, PostgreSQL 17.12 and PostGIS 3.7. Each row includes a successful Ruff check and format check unless noted. Tests use isolated local databases. Neon checks are listed separately. The repository reserves Docker checks for GitHub Actions.
 
 | Stage | Verification and decisions |
 | --- | --- |
@@ -186,3 +187,4 @@ Counts are cumulative pytest results on Windows x64 with Python 3.12.8, PostgreS
 | M9 | 27 passed in 36.11 s. Worked route, stale thresholds, reassigned scope, slow-reader cleanup, replay of the terminal snapshot and disabled account checked. Unknown multi-stop order withholds ETA. Batch query separator fixed after the first stream failed. The remote pooled app health and migration version also passed. |
 | M10 | 29 passed in 37.31 s. Order 101, malicious proposals, denial, audit, fallback and refresh during pickup checked. User selected LangChain / Bedrock. The adapter initialized, but real Nova Lite and Nova 2 Lite calls returned daily token throttling. P9 requires a serving model and remains unverified. No private wording or GPS goes to the model. |
 | M11 | 32 passed in 51.89 s plus 2 architecture checks in 1.60 s. Live Uvicorn SSE delivered movement, pickup, cleared delivery and EOF. All ten routes, /docs, OpenAPI and both evaluation settings verified. Typed-domain pass added Ruff annotations and mypy to CI. Mypy passed across 100 files. |
+| M12 | 49 passed in 51.12 s with no skips. Ruff, formatting (133 files), mypy (113 files), lockfile and upgrade → downgrade → upgrade through 0002 passed. All 300 orders ready in 118.575 s with 100 riders. Held 200 active and 100 waiting, then restored 200 active with 100 delivered and none waiting 2.236 s after release. Zero duplicate grants, overloads, load drift or failed jobs. Also verified 500 cooperative orders, 300 live streams and reconnects, 1,042 deliveries over 30 minutes, 200 and 500 rider explorations and the 200-order demo. Neon passed 20 concurrent checkouts and delivery in isolation. See [validation and limitations](validation.md) for P1–P9, retries, the Bedrock daily quota and pending Docker CI. |

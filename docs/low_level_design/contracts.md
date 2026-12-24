@@ -34,7 +34,7 @@ For [order 101](../requirements/acceptance.md#order-101), send `Idempotency-Key:
 ```json
 {
   "restaurant_id": "2",
-  "items": [{"menu_item_id": "11", "quantity": 1}],
+  "items": [{"menu_item_id": "21", "quantity": 1}],
   "dropoff": {"lat": 12, "lng": 77.0344}
 }
 ```
@@ -89,7 +89,7 @@ The event ID combines order ID, order revision and visibility phase. Compare rev
 
 </details>
 
-Map `eta` and `eta_unavailable_reason` to the [tracking fields](database_design.md#tracking) `current_eta` and `unavailable_reason`. Recheck [position age](../requirements/acceptance.md#eta-and-support) at send time, even during silence. Nulls clear old fields. Heartbeats cannot renew GPS. The proposed latest-only buffer has an [open question](../README.md#unresolved-conflicts). On closure, replace buffered updates with a final cleared view and end the feed. Stop on lost authorization. Browser clients sending bearer headers can use streaming fetch. Keep tokens out of URLs.
+Map `eta` and `eta_unavailable_reason` to the [tracking fields](database_design.md#tracking) `current_eta` and `unavailable_reason`. Recheck [position age](../requirements/acceptance.md#eta-and-support) at send time, even during silence. Nulls clear old fields. Heartbeats cannot renew GPS. Use a [latest-only buffer](../README.md#implementation-decisions) for slow readers. On closure, replace buffered updates with a final cleared view and end the feed. Stop on lost authorization. Browser clients sending bearer headers can use streaming fetch. Keep tokens out of URLs.
 
 ## Support
 

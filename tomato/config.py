@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://tomato:local@127.0.0.1:5432/tomato"
     environment: str = "local"
     eval_enabled: bool = False
+    enable_model: bool = True
     jwt_secret: SecretStr | None = None
     jwt_issuer: str = "tomato"
     jwt_audience: str = "tomato-api"

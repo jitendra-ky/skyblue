@@ -61,3 +61,30 @@ async def test_expire_unpaid(
     await app.runner.run_once("DEADLINES")
     async with db.sessions() as s:
         assert await s.scalar(text("select cancellation_reason from orders")) == "PAYMENT_TIMEOUT"
+
+
+async def test_checkout_key_scope_and_frozen_payment(
+    app: Application, db: Database, people: list[Principal], basket: Row, profiles: Row
+) -> None:
+    from datetime import UTC, datetime
+
+    from tomato.payments.types import VerifiedPaymentEvent
+
+    first = people[0]
+    second = Principal(int(profiles["customers"][1]["id"]), Role.CUSTOMER)
+    _, original = await app.call(lambda h: h.place.handle(first, basket))
+    async with db.sessions.begin() as s:
+        await s.execute(text("UPDATE menu_items SET price_minor=100"))
+    code, other = await app.call(lambda h: h.place.handle(second, basket))
+    assert code == 201 and other["id"] != original["id"] and other["total"] == 200
+    assert await app.call(lambda h: h.place.handle(first, basket)) == (200, original)
+    paid = VerifiedPaymentEvent("frozen", int(original["id"]), original["total"], datetime.now(UTC))
+    assert await app.call(lambda h: h.pay.handle(paid)) == "APPLIED"
+    async with db.sessions() as s:
+        assert (
+            await s.scalar(
+                text("select sum(unit_price_minor*quantity) from order_items where order_id=:oid"),
+                {"oid": int(original["id"])},
+            )
+            == 1500
+        )

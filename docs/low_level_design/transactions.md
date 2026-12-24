@@ -38,7 +38,7 @@ Use PostgreSQL `READ COMMITTED` and a fresh SQLAlchemy `AsyncSession` per concur
 
 **Riders → positions → orders → offers**
 
-Discover affected assignments and offers again under the rider lock. Restart if an earlier lock is missing. In particular, a cancellation discovering a new assignment must restart. Recheck ownership, state and time after waiting. Sample `clock_timestamp()` at the guarded write for both the check and the recorded time. The [restaurant commit boundary](../README.md#unresolved-conflicts) is still open.
+Discover affected assignments and offers again under the rider lock. Restart if an earlier lock is missing. In particular, a cancellation discovering a new assignment must restart. Recheck ownership, state and time after waiting. Sample `clock_timestamp()` at the guarded write for both the check and the recorded time. The [guarded write time](../README.md#implementation-decisions) decides restaurant acceptance.
 
 Schedule jobs in stable key order. Retry deadlocks, serialization failures or changed lock sets up to twice with jitter and a new session. Keep route calculation, model calls and streaming outside write locks.
 

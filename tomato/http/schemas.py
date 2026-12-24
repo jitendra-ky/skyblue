@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     AwareDatetime,
@@ -10,7 +10,7 @@ from pydantic import (
     StringConstraints,
 )
 
-from tomato.shared.types import OrderStatus
+from tomato.shared.types import OrderStatus, PaymentOutcome, Row
 
 
 def decimal_id(value: object) -> int:
@@ -89,3 +89,83 @@ class ErrorDetails(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorDetails
+
+
+class ActorReceipt(BaseModel):
+    id: str
+    token: str
+
+
+class RiderReceipt(ActorReceipt):
+    capacity: int
+
+
+class Profiles(BaseModel):
+    customers: list[ActorReceipt]
+    riders: list[RiderReceipt]
+    restaurants: list[ActorReceipt]
+
+
+class LocationReceipt(BaseModel):
+    accepted: bool
+    revision: int
+
+
+class Invitation(BaseModel):
+    offer_id: str
+    order_id: str
+
+
+class Inbox(BaseModel):
+    offers: list[Invitation]
+
+
+class AssignmentReceipt(Invitation):
+    assigned_at: AwareDatetime
+
+
+class PaymentReceipt(BaseModel):
+    outcome: PaymentOutcome
+
+
+class SupportAnswer(BaseModel):
+    order_id: str
+    status: OrderStatus
+    as_of: AwareDatetime
+    eta: AwareDatetime | None
+    answer: str
+
+
+class PurchasedItem(BaseModel):
+    menu_item_id: str
+    item_name: str
+    quantity: int
+    unit_price_minor: int
+
+
+class Position(Point):
+    age_seconds: int
+    observed_at: AwareDatetime
+    time_source: Literal["RECEIPT", "OBSERVATION"]
+
+
+class OrderDetails(OrderReceipt):
+    """Unset fields stay absent according to the caller's role. Explicit nulls clear live data."""
+
+    revision: int
+    currency: str
+    paid: bool
+    progress: str | None = None
+    as_of: AwareDatetime | None = None
+    items: list[PurchasedItem] | None = None
+    pickup: Point | None = None
+    dropoff: Point | None = None
+    position: Position | None = None
+    freshness: Literal["FRESH", "LAST_KNOWN", "UNAVAILABLE"] | None = None
+    eta: AwareDatetime | None = None
+    estimated_at: AwareDatetime | None = None
+    eta_unavailable_reason: str | None = None
+    history: list[Row] | None = None
+    payments: list[Row] | None = None
+    dispatch: list[Row] | None = None
+    delays: list[Row] | None = None

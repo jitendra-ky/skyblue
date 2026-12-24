@@ -81,17 +81,20 @@ class ChangeStatusHandler:
         f = await self.work.lock_order(order_id)
         if not f:
             raise Refusal(404, "NOT_FOUND")
-        prior = await self.work.replay(order_id, principal.id, target, reason)
+        # The state machine never moves backwards. A forward step cannot have a prior receipt.
+        prior = None
+        if not self.rules.is_next(f["status"], target):
+            prior = await self.work.replay(order_id, principal.id, target, reason)
         relation = f | {"rider_id": principal.id} if prior and principal.role == "RIDER" else f
         self.access.require(principal, target, relation)
         if prior:
             return receipt(f | {"status": target})
-        if (await self.effects.expire_if_due(self.work, f, await self.work.now()))["status"] != f[
-            "status"
-        ]:
-            return Refusal(409, "ORDER_EXPIRED")
-        resolved = self.rules.transition(f, target, principal, reason)
         deadline = self.rules.pending_deadline(f)
+        if deadline is not None:
+            checked = await self.effects.expire_if_due(self.work, f, await self.work.now())
+            if checked["status"] != f["status"]:
+                return Refusal(409, "ORDER_EXPIRED")
+        resolved = self.rules.transition(f, target, principal, reason)
         if target in {"CANCELLED", "DELIVERED"}:
             result = await self.effects.close_order(
                 self.work, f, target, resolved, principal.id, reason, deadline

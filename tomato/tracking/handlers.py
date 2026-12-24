@@ -35,7 +35,7 @@ class Subscription:
     principal: Principal
     facts: Row
     last: tuple[int, int]
-    queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(1))
+    queue: asyncio.Queue[Row | None] = field(default_factory=lambda: asyncio.Queue(1))
 
     def replace(self, value: Row | None) -> None:
         if self.queue.full():

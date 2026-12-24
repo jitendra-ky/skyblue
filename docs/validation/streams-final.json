@@ -1,0 +1,400 @@
+{
+  "scenario": "streams",
+  "riders": 100,
+  "apis": 4,
+  "workers": 2,
+  "elapsed_s": 117.789,
+  "misses": {
+    "P3.initial": 0,
+    "service.P3.initial": 0,
+    "P3": 0,
+    "service.P3": 0,
+    "service.P1.offers": 0,
+    "P1.offers": 0,
+    "service.P2.create": 0,
+    "P2.create": 0,
+    "service.P2.webhook": 0,
+    "P2.webhook": 0,
+    "service.P2.ACCEPTED": 0,
+    "P2.ACCEPTED": 0,
+    "P3.moving": 0,
+    "service.P3.moving": 0,
+    "P8.open": 0,
+    "service.P2.READY": 0,
+    "P2.READY": 0,
+    "service.P1.read": 0,
+    "P1.read": 0,
+    "service.P2.accept": 0,
+    "P2.accept": 0,
+    "P7.position": 0,
+    "service.P2.PICKED_UP": 0,
+    "P2.PICKED_UP": 0,
+    "service.P2.DELIVERED": 0,
+    "P2.DELIVERED": 0,
+    "service.P2.CANCELLED": 0,
+    "P2.CANCELLED": 0,
+    "P8.reconnect": 0,
+    "P7.status": 0,
+    "P4": 0,
+    "P6": 0
+  },
+  "summary": {
+    "duplicate": 0,
+    "overload": 0,
+    "failed": 0,
+    "orders": 300,
+    "grants": 200,
+    "paid": 300,
+    "eta_count": 200,
+    "eta_error_s": 776.516987625
+  },
+  "requests": {
+    "eval.200": 100,
+    "ping.200": 2394,
+    "P1.offers.200": 11631,
+    "P2.create.201": 300,
+    "P2.webhook.200": 300,
+    "P2.ACCEPTED.200": 300,
+    "frames": 5641,
+    "P2.READY.200": 200,
+    "P1.read.200": 200,
+    "P2.accept.200": 200,
+    "gps.LAST_KNOWN": 1,
+    "gps.UNAVAILABLE": 1,
+    "gps.FRESH": 1,
+    "P2.PICKED_UP.200": 200,
+    "P2.DELIVERED.200": 200,
+    "SSE.EOF": 600,
+    "P2.CANCELLED.200": 100
+  },
+  "measurements": {
+    "service.eval": {
+      "p50": 171.04,
+      "p95": 224.59,
+      "p99": 226.54,
+      "max": 227.54,
+      "n": 100
+    },
+    "eval": {
+      "p50": 236.74,
+      "p95": 299.79,
+      "p99": 308.92,
+      "max": 317.18,
+      "n": 100
+    },
+    "service.ping": {
+      "p50": 19.03,
+      "p95": 54.2,
+      "p99": 335.06,
+      "max": 395.57,
+      "n": 2394
+    },
+    "ping": {
+      "p50": 20.58,
+      "p95": 60.08,
+      "p99": 417.78,
+      "max": 459.4,
+      "n": 2394
+    },
+    "P3.initial": {
+      "p50": 373.8,
+      "p95": 438.69,
+      "p99": 460.16,
+      "max": 460.49,
+      "n": 100
+    },
+    "service.P3.initial": {
+      "p50": 315.5,
+      "p95": 369.94,
+      "p99": 398.17,
+      "max": 414.2,
+      "n": 100
+    },
+    "P3": {
+      "p50": 21.44,
+      "p95": 62.79,
+      "p99": 418.96,
+      "max": 460.49,
+      "n": 2394
+    },
+    "service.P3": {
+      "p50": 16.09,
+      "p95": 57.33,
+      "p99": 348.12,
+      "max": 414.2,
+      "n": 2394
+    },
+    "service.P1.offers": {
+      "p50": 31.59,
+      "p95": 38.1,
+      "p99": 42.0,
+      "max": 129.79,
+      "n": 11631
+    },
+    "P1.offers": {
+      "p50": 33.15,
+      "p95": 39.8,
+      "p99": 45.16,
+      "max": 144.35,
+      "n": 11631
+    },
+    "service.P2.create": {
+      "p50": 21.78,
+      "p95": 35.1,
+      "p99": 48.82,
+      "max": 53.66,
+      "n": 300
+    },
+    "P2.create": {
+      "p50": 24.44,
+      "p95": 38.59,
+      "p99": 53.8,
+      "max": 58.85,
+      "n": 300
+    },
+    "service.P2.webhook": {
+      "p50": 21.11,
+      "p95": 31.4,
+      "p99": 37.88,
+      "max": 47.05,
+      "n": 300
+    },
+    "P2.webhook": {
+      "p50": 22.84,
+      "p95": 33.08,
+      "p99": 39.06,
+      "max": 48.83,
+      "n": 300
+    },
+    "service.P2.ACCEPTED": {
+      "p50": 18.66,
+      "p95": 27.28,
+      "p99": 34.37,
+      "max": 37.02,
+      "n": 300
+    },
+    "P2.ACCEPTED": {
+      "p50": 20.61,
+      "p95": 29.17,
+      "p99": 35.87,
+      "max": 39.0,
+      "n": 300
+    },
+    "P3.moving": {
+      "p50": 21.2,
+      "p95": 37.58,
+      "p99": 59.72,
+      "max": 141.47,
+      "n": 2294
+    },
+    "service.P3.moving": {
+      "p50": 16.06,
+      "p95": 35.7,
+      "p99": 56.22,
+      "max": 140.74,
+      "n": 2294
+    },
+    "P8.open": {
+      "p50": 35.28,
+      "p95": 49.24,
+      "p99": 115.49,
+      "max": 121.45,
+      "n": 300
+    },
+    "service.P2.READY": {
+      "p50": 18.31,
+      "p95": 38.13,
+      "p99": 50.15,
+      "max": 81.03,
+      "n": 200
+    },
+    "P2.READY": {
+      "p50": 20.64,
+      "p95": 43.89,
+      "p99": 71.12,
+      "max": 86.61,
+      "n": 200
+    },
+    "service.P1.read": {
+      "p50": 15.14,
+      "p95": 31.81,
+      "p99": 54.8,
+      "max": 60.65,
+      "n": 200
+    },
+    "P1.read": {
+      "p50": 16.85,
+      "p95": 35.15,
+      "p99": 64.73,
+      "max": 65.67,
+      "n": 200
+    },
+    "client.ready_to_poll": {
+      "p50": 614.04,
+      "p95": 1106.53,
+      "p99": 1152.75,
+      "max": 1169.96,
+      "n": 200
+    },
+    "service.P2.accept": {
+      "p50": 38.83,
+      "p95": 104.86,
+      "p99": 152.72,
+      "max": 196.23,
+      "n": 200
+    },
+    "P2.accept": {
+      "p50": 40.45,
+      "p95": 110.6,
+      "p99": 155.49,
+      "max": 237.61,
+      "n": 200
+    },
+    "client.ready_to_accept": {
+      "p50": 671.93,
+      "p95": 1176.27,
+      "p99": 1230.47,
+      "max": 1251.47,
+      "n": 200
+    },
+    "P7.position": {
+      "p50": 280.51,
+      "p95": 516.63,
+      "p99": 536.56,
+      "max": 670.89,
+      "n": 3363
+    },
+    "service.P2.PICKED_UP": {
+      "p50": 21.39,
+      "p95": 31.33,
+      "p99": 36.29,
+      "max": 40.49,
+      "n": 200
+    },
+    "P2.PICKED_UP": {
+      "p50": 23.77,
+      "p95": 36.08,
+      "p99": 39.51,
+      "max": 45.34,
+      "n": 200
+    },
+    "service.P2.DELIVERED": {
+      "p50": 32.58,
+      "p95": 46.81,
+      "p99": 51.41,
+      "max": 66.95,
+      "n": 200
+    },
+    "P2.DELIVERED": {
+      "p50": 34.72,
+      "p95": 51.01,
+      "p99": 58.01,
+      "max": 72.03,
+      "n": 200
+    },
+    "service.P2.CANCELLED": {
+      "p50": 22.56,
+      "p95": 30.51,
+      "p99": 35.49,
+      "max": 39.8,
+      "n": 100
+    },
+    "P2.CANCELLED": {
+      "p50": 25.24,
+      "p95": 34.05,
+      "p99": 39.65,
+      "max": 42.16,
+      "n": 100
+    },
+    "P8.reconnect": {
+      "p50": 25.59,
+      "p95": 34.42,
+      "p99": 40.94,
+      "max": 44.95,
+      "n": 300
+    },
+    "P7.status": {
+      "p50": 278.73,
+      "p95": 514.9,
+      "p99": 537.32,
+      "max": 550.11,
+      "n": 700
+    },
+    "drain_ms": {
+      "p50": 450.46,
+      "p95": 450.46,
+      "p99": 450.46,
+      "max": 450.46,
+      "n": 1
+    },
+    "P4": {
+      "p50": 602.39,
+      "p95": 1093.06,
+      "p99": 1141.19,
+      "max": 1151.23,
+      "n": 200
+    },
+    "P6": {
+      "p50": 659.64,
+      "p95": 1161.37,
+      "p99": 1212.13,
+      "max": 1236.74,
+      "n": 200
+    },
+    "supply.offer_ms": {
+      "p50": 65.77,
+      "p95": 121.48,
+      "p99": 180.94,
+      "max": 192.31,
+      "n": 200
+    },
+    "supply.assignment_ms": {
+      "p50": 641.55,
+      "p95": 1119.12,
+      "p99": 1178.26,
+      "max": 1180.48,
+      "n": 200
+    }
+  },
+  "checkpoints": [
+    {
+      "streams": 300
+    },
+    {
+      "orders": 300,
+      "active": 200,
+      "delivered": 0,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 0.021
+    },
+    {
+      "orders": 300,
+      "active": 0,
+      "delivered": 200,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 0.012
+    }
+  ],
+  "errors": [],
+  "resources": {
+    "peak_load": 2,
+    "max_active": 200,
+    "max_backlog": 32,
+    "max_lag_s": 0.215138,
+    "max_lock_waiters": 2,
+    "max_drift": 0,
+    "max_failed": 0,
+    "min_online": 99,
+    "peak_rss_mib": 556.3,
+    "end_rss_mib": 344.5,
+    "avg_rss_mib": 468.11,
+    "end_cpu_s": 224.73,
+    "samples": 116
+  }
+}
