@@ -12,8 +12,9 @@ class Settings(BaseSettings):
     jwt_audience: str = "tomato-api"
     token_minutes: int = Field(120, ge=1)
     webhook_secret: SecretStr | None = None
-    openai_api_key: SecretStr | None = None
-    support_model: str = "gpt-5-mini"
+    aws_bearer_token_bedrock: SecretStr | None = None
+    aws_region: str = "us-east-1"
+    support_model: str = "amazon.nova-lite-v1:0"
     kitchen_minutes: int | None = Field(None, gt=0)
     pool_size: int = Field(24, ge=1)
     worker_pool_size: int = Field(16, ge=2)

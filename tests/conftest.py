@@ -36,7 +36,7 @@ def settings():
         environment="test",
         jwt_secret="test-only-" * 5,
         webhook_secret="test-webhook",
-        openai_api_key=None,
+        aws_bearer_token_bedrock=None,
     )
 
 
@@ -44,6 +44,10 @@ def settings():
 async def db(settings):
     database = Database(settings.database_url)
     try:
+        from sqlalchemy import text
+
+        async with database.sessions.begin() as session:
+            await session.execute(text("TRUNCATE actors RESTART IDENTITY CASCADE"))
         yield database
     finally:
         await database.close()
