@@ -1,0 +1,183 @@
+"""Exercise all ten public routes with a synthetic evaluation delivery over HTTPS."""
+
+import argparse
+import asyncio
+import hmac
+import json
+import time
+from collections.abc import AsyncIterator
+from uuid import uuid4
+
+from httpx import URL, AsyncClient, Response
+
+from tomato.shared.types import OrderStatus, PaymentOutcome, Row
+
+EVALUATION_KEY = b"whsec_aiopen_r2_test"
+
+
+def check(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def data(response: Response) -> Row:
+    response.raise_for_status()
+    return response.json()
+
+
+async def frame(lines: AsyncIterator[str], status: OrderStatus, *, assigned: bool = False) -> Row:
+    async with asyncio.timeout(20):
+        async for line in lines:
+            if line.startswith("data: "):
+                event = json.loads(line[6:])
+                if event["status"] == status and (not assigned or event["position"]):
+                    return event
+    raise RuntimeError("SSE closed before " + status)
+
+
+async def verify(base: str) -> None:
+    url = URL(base)
+    if (
+        url.scheme != "https"
+        or not url.host
+        or url.userinfo
+        or url.path != "/"
+        or url.query
+        or url.fragment
+    ):
+        raise ValueError("Pass the HTTPS origin of the evaluator")
+    async with AsyncClient(base_url=url, trust_env=False, timeout=25) as client:
+        check(data(await client.get("/health")) == {"status": "ok"}, "API not ready")
+        (await client.get("/docs")).raise_for_status()
+        paths = data(await client.get("/openapi.json"))["paths"]
+        check(len(paths) == 10 and "/api/eval/actors" in paths, "evaluation contract disabled")
+        check((await client.get("/api/orders/1")).status_code == 401, "missing authorization check")
+        # Separate back-to-back runs from riders still online at a prior pickup.
+        key = uuid4().hex
+        lat = 12 + int(key[:4], 16) / 65536
+        near = {"lat": lat, "lng": 77.0}
+        accounts = data(
+            await client.post(
+                "/api/eval/actors",
+                json={
+                    "riders": 1,
+                    "customers": 1,
+                    "restaurants": 1,
+                    "near": near,
+                    "rider_capacity": 2,
+                },
+            )
+        )
+
+        def auth(group: str) -> dict[str, str]:
+            return {"Authorization": "Bearer " + accounts[group][0]["token"]}
+
+        customer, kitchen, rider = map(auth, ("customers", "restaurants", "riders"))
+        restaurant = accounts["restaurants"][0]["id"]
+        rider_path = "/api/riders/" + accounts["riders"][0]["id"]
+        headers = customer | {"Idempotency-Key": key}
+        basket = {
+            "restaurant_id": restaurant,
+            "items": [{"menu_item_id": restaurant + "1", "quantity": 1}],
+            "dropoff": {"lat": lat + 0.02, "lng": 77.02},
+        }
+        order = data(await client.post("/api/orders", headers=headers, json=basket))
+        oid = order["id"]
+        order_path = "/api/orders/" + oid
+        check(order["status"] == OrderStatus.PLACED and order["total"] == 1250, "quote")
+        replay = await client.post("/api/orders", headers=headers, json=basket)
+        check(replay.status_code == 200 and data(replay) == order, "checkout replay")
+        raw = json.dumps(
+            {
+                "id": "smoke-" + key,
+                "type": "payment.succeeded",
+                "data": {"order_id": oid, "amount": order["total"]},
+            }
+        ).encode()
+        ts = str(int(time.time()))
+        digest = hmac.digest(EVALUATION_KEY, ts.encode() + b"." + raw, "sha256").hex()
+        paid = data(
+            await client.post(
+                "/api/payments/webhook",
+                content=raw,
+                headers={"X-Signature": f"t={ts},v1={digest}", "Content-Type": "application/json"},
+            )
+        )
+        check(paid["outcome"] == PaymentOutcome.APPLIED, "payment")
+
+        async def change(actor: dict[str, str], status: OrderStatus) -> None:
+            result = data(
+                await client.post(order_path + "/status", headers=actor, json={"status": status})
+            )
+            check(result["status"] == status, "transition " + status)
+
+        await change(kitchen, OrderStatus.ACCEPTED)
+        check(
+            data(await client.post(rider_path + "/location", headers=rider, json=near))["accepted"],
+            "ping",
+        )
+        async with client.stream("GET", order_path + "/track", headers=customer) as stream:
+            stream.raise_for_status()
+            lines = stream.aiter_lines()
+            await frame(lines, OrderStatus.ACCEPTED)
+            start = time.monotonic()
+            await change(kitchen, OrderStatus.READY)
+            async with asyncio.timeout(25):
+                while True:
+                    inbox = data(await client.get(rider_path + "/offers", headers=rider))
+                    offer = next((r for r in inbox["offers"] if r["order_id"] == oid), None)
+                    if offer:
+                        break
+                    await asyncio.sleep(0.25)
+            polled = time.monotonic() - start
+            receipt = data(
+                await client.post(
+                    rider_path + "/offers/" + offer["offer_id"] + "/accept", headers=rider
+                )
+            )
+            check(receipt["order_id"] == oid, "wrong assignment")
+            await frame(lines, OrderStatus.READY, assigned=True)
+            await change(rider, OrderStatus.PICKED_UP)
+            await frame(lines, OrderStatus.PICKED_UP)
+            support = data(
+                await client.post(
+                    "/api/support/ask",
+                    headers=customer,
+                    json={"order_id": oid, "question": "Why is my order late?"},
+                )
+            )
+            check(
+                support["status"] == OrderStatus.PICKED_UP and bool(support["answer"]),
+                "grounded support",
+            )
+            await change(rider, OrderStatus.DELIVERED)
+            last = await frame(lines, OrderStatus.DELIVERED)
+            check(last["position"] is None and last["eta"] is None, "live fields after closure")
+            check(not any([line async for line in lines]), "missing terminal EOF")
+        final = data(await client.get(order_path, headers=customer))
+        check(final["status"] == OrderStatus.DELIVERED, "final order")
+        reconnect = await client.get(order_path + "/track", headers=customer)
+        reconnect.raise_for_status()
+        check(
+            reconnect.text.count("event: order") == 1 and '"status":"DELIVERED"' in reconnect.text,
+            "reconnect",
+        )
+        print(
+            json.dumps(
+                dict(
+                    order_id=oid,
+                    status=final["status"],
+                    routes=len(paths),
+                    sse="terminal and reconnect",
+                    poll_seconds=round(polled, 3),
+                )
+            )
+        )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "origin", help="Creates one real synthetic delivery on this evaluation service"
+    )
+    asyncio.run(verify(parser.parse_args().origin))

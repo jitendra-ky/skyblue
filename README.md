@@ -4,6 +4,16 @@ Tomato Live runs a FastAPI service and separate asynchronous workers over Postgr
 
 [Design and UML](docs/README.md) · [HTTP contract](docs/low_level_design/contracts.md) · [Milestones](docs/implementation_guide.md#implementation-record) · [Validation report](docs/validation.md)
 
+## Live evaluator
+
+[Swagger UI](https://3.132.22.75/docs) · [OpenAPI](https://3.132.22.75/openapi.json) · [Health](https://3.132.22.75/health) · [Deployment and verification](docs/deployment.md)
+
+Use **synthetic data only**. This public Lightsail instance uses Neon PostGIS, open test actor creation and the published mock payment key. Start with the [evaluation walkthrough](#evaluation-walkthrough). The command below creates a real test order, completes its delivery and checks tracking through the public proxy.
+
+```sh
+uv run --locked python -m scripts.verify_deployment https://3.132.22.75
+```
+
 ## Run locally
 
 Use uv, Python 3.12 and a PostgreSQL database where PostGIS is available. The migration role needs permission to install the extension or it must already exist. Use a dedicated database for this project.
