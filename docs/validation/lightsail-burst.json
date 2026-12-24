@@ -1,0 +1,345 @@
+{
+  "scenario": "burst",
+  "riders": 100,
+  "apis": 1,
+  "workers": 1,
+  "elapsed_s": 130.928,
+  "misses": {
+    "P3.initial": 14,
+    "P3": 57,
+    "P1.offers": 372,
+    "P2.create": 6,
+    "P2.webhook": 3,
+    "P2.ACCEPTED": 0,
+    "P2.READY": 1,
+    "P1.read": 1,
+    "P3.moving": 43,
+    "P2.accept": 5,
+    "P2.PICKED_UP": 2,
+    "P2.DELIVERED": 0,
+    "P4": 0,
+    "P6": 0
+  },
+  "summary": {
+    "duplicate": 0,
+    "overload": 0,
+    "failed": 0,
+    "orders": 300,
+    "grants": 300,
+    "paid": 300,
+    "eta_count": 100,
+    "eta_error_s": null,
+    "placements_s": 118.589991,
+    "ready_s": 118.672011
+  },
+  "requests": {
+    "eval.200": 100,
+    "ping.200": 2637,
+    "P1.offers.200": 12785,
+    "P2.create.201": 300,
+    "P2.webhook.200": 300,
+    "P2.ACCEPTED.200": 300,
+    "P2.READY.200": 300,
+    "P1.read.200": 300,
+    "P2.accept.200": 300,
+    "P2.accept.409": 75,
+    "P2.PICKED_UP.200": 100,
+    "P2.DELIVERED.200": 100
+  },
+  "measurements": {
+    "eval": {
+      "p50": 1069.85,
+      "p95": 1242.72,
+      "p99": 1248.2,
+      "max": 1250.82,
+      "n": 100
+    },
+    "ping": {
+      "p50": 32.71,
+      "p95": 307.89,
+      "p99": 593.5,
+      "max": 735.03,
+      "n": 2637
+    },
+    "P3.initial": {
+      "p50": 341.2,
+      "p95": 521.25,
+      "p99": 542.48,
+      "max": 553.63,
+      "n": 100
+    },
+    "P3": {
+      "p50": 35.23,
+      "p95": 309.86,
+      "p99": 602.55,
+      "max": 741.95,
+      "n": 2637
+    },
+    "P1.offers": {
+      "p50": 24.64,
+      "p95": 145.29,
+      "p99": 497.75,
+      "max": 643.14,
+      "n": 12785
+    },
+    "P2.create": {
+      "p50": 28.63,
+      "p95": 144.93,
+      "p99": 556.09,
+      "max": 632.41,
+      "n": 300
+    },
+    "P2.webhook": {
+      "p50": 29.83,
+      "p95": 93.37,
+      "p99": 485.18,
+      "max": 649.62,
+      "n": 300
+    },
+    "P2.ACCEPTED": {
+      "p50": 27.91,
+      "p95": 75.12,
+      "p99": 265.86,
+      "max": 443.48,
+      "n": 300
+    },
+    "P2.READY": {
+      "p50": 26.22,
+      "p95": 65.04,
+      "p99": 173.72,
+      "max": 612.11,
+      "n": 300
+    },
+    "P1.read": {
+      "p50": 21.61,
+      "p95": 52.72,
+      "p99": 164.82,
+      "max": 641.94,
+      "n": 300
+    },
+    "client.ready_to_poll": {
+      "p50": 653.0,
+      "p95": 1110.26,
+      "p99": 1305.51,
+      "max": 1494.34,
+      "n": 200
+    },
+    "P3.moving": {
+      "p50": 34.6,
+      "p95": 224.56,
+      "p99": 613.58,
+      "max": 741.95,
+      "n": 2537
+    },
+    "P2.accept": {
+      "p50": 71.84,
+      "p95": 356.04,
+      "p99": 674.07,
+      "max": 734.92,
+      "n": 375
+    },
+    "client.ready_to_accept": {
+      "p50": 714.27,
+      "p95": 1212.09,
+      "p99": 1649.03,
+      "max": 2184.96,
+      "n": 200
+    },
+    "waiting.offer": {
+      "p50": 22413.32,
+      "p95": 38013.05,
+      "p99": 39587.03,
+      "max": 39964.39,
+      "n": 100
+    },
+    "workload_ms": {
+      "p50": 118733.79,
+      "p95": 118733.79,
+      "p99": 118733.79,
+      "max": 118733.79,
+      "n": 1
+    },
+    "P2.PICKED_UP": {
+      "p50": 186.82,
+      "p95": 404.45,
+      "p99": 562.02,
+      "max": 684.2,
+      "n": 100
+    },
+    "P2.DELIVERED": {
+      "p50": 206.91,
+      "p95": 359.14,
+      "p99": 428.1,
+      "max": 499.41,
+      "n": 100
+    },
+    "waiting.assignment": {
+      "p50": 24264.53,
+      "p95": 39500.22,
+      "p99": 41163.46,
+      "max": 42917.98,
+      "n": 100
+    },
+    "supply_return_ms": {
+      "p50": 9104.13,
+      "p95": 9104.13,
+      "p99": 9104.13,
+      "max": 9104.13,
+      "n": 1
+    },
+    "drain_ms": {
+      "p50": 2098.44,
+      "p95": 2098.44,
+      "p99": 2098.44,
+      "max": 2098.44,
+      "n": 1
+    },
+    "P4": {
+      "p50": 630.78,
+      "p95": 1080.53,
+      "p99": 1179.6,
+      "max": 1479.55,
+      "n": 200
+    },
+    "P6": {
+      "p50": 701.66,
+      "p95": 1164.36,
+      "p99": 1410.96,
+      "max": 2170.16,
+      "n": 200
+    },
+    "supply.offer_ms": {
+      "p50": 81.18,
+      "p95": 139.58,
+      "p99": 205.82,
+      "max": 307.12,
+      "n": 200
+    },
+    "supply.assignment_ms": {
+      "p50": 669.97,
+      "p95": 1119.68,
+      "p99": 1354.01,
+      "max": 2005.51,
+      "n": 200
+    },
+    "waiting.P4": {
+      "p50": 22400.5,
+      "p95": 38000.92,
+      "p99": 39562.91,
+      "max": 39943.68,
+      "n": 100
+    },
+    "waiting.P6": {
+      "p50": 24253.16,
+      "p95": 39487.34,
+      "p99": 41146.53,
+      "max": 42901.36,
+      "n": 100
+    },
+    "shortage.offer_ms": {
+      "p50": 20245.54,
+      "p95": 37640.01,
+      "p99": 38892.0,
+      "max": 39387.82,
+      "n": 100
+    },
+    "shortage.assignment_ms": {
+      "p50": 24117.03,
+      "p95": 39383.54,
+      "p99": 41080.4,
+      "max": 42722.8,
+      "n": 100
+    }
+  },
+  "checkpoints": [
+    {
+      "orders": 300,
+      "active": 200,
+      "delivered": 0,
+      "waiting": 100,
+      "stranded": 0,
+      "shortage": 99,
+      "oldest_s": 39.302296,
+      "elapsed_s": 0.004
+    },
+    {
+      "orders": 300,
+      "active": 200,
+      "delivered": 100,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 3.419
+    }
+  ],
+  "errors": [],
+  "started_at": "2026-12-24T17:54:33.859953+00:00",
+  "finished_at": "2026-12-24T17:56:46.955860+00:00",
+  "cleanup": {
+    "delivered": 300,
+    "active": 0,
+    "load": 0,
+    "open_offers": 0,
+    "failed": 0
+  },
+  "cleanup_s": 3.435,
+  "resources": {
+    "peak_load": 2,
+    "max_active": 200,
+    "max_backlog": 517,
+    "max_lag_s": 6.160693,
+    "max_lock_waiters": 4,
+    "max_drift": 0,
+    "max_failed": 0,
+    "min_online": 100,
+    "peak_rss_mib": 230.7,
+    "end_rss_mib": 230.6,
+    "avg_rss_mib": 229.61,
+    "end_cpu_s": 228.5,
+    "samples": 128,
+    "start_cpu_s": 81.57,
+    "sampled_cpu_s": 146.93
+  },
+  "neon_audit": {
+    "orders": 300,
+    "unique_keys": 300,
+    "delivered": 300,
+    "paid": 300,
+    "incorrect_grants": 0,
+    "riders": 100,
+    "live_grants": 0,
+    "peak": 2,
+    "overload": 0,
+    "remaining_load": 0,
+    "failed": 0,
+    "overdue": 0,
+    "withdrawn": 83,
+    "open_offers": 0,
+    "ready_seconds": 118.672011,
+    "after_release_seconds": 3.484514,
+    "offers": [
+      {
+        "state": "ACCEPTED",
+        "close_reason": null,
+        "n": 300
+      },
+      {
+        "state": "WITHDRAWN",
+        "close_reason": "FULL",
+        "n": 83
+      }
+    ],
+    "withdrawals_after_first_release": 81,
+    "riders_with_withdrawals": 30,
+    "orders_with_withdrawals": 55
+  },
+  "external_health_ms": {
+    "p50": 288.16,
+    "p95": 496.38,
+    "p99": 731.49,
+    "max": 731.49,
+    "n": 43,
+    "http_200": 43
+  }
+}

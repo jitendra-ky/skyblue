@@ -100,4 +100,4 @@ On 24 December 2026 UTC the first startup exposed a protected-home lookup and a 
 | Support | The endpoint answered from verified order data. A separate live model probe returned `ThrottlingException`. Model performance remains unverified. |
 | Local regression | 53 tests passed in 81.11 s. Lockfile, Ruff, formatting for 136 files and mypy for 116 source files passed. |
 
-The [100-rider and 300-order result](validation.md) was measured on the M12 validation stack. This public release was tested with synthetic deliveries. Its load capacity, monthly uptime, external alerts and disaster recovery have not been established. The separate Docker workflow still needs a GitHub Actions run.
+The [100-rider, 300-order comparison](lightsail_burst.md) covers both this release and the [M12 validation stack](validation.md). The deployment passed both capacity checkpoints. The first 100 simultaneous GPS pings exceeded their p95 budget. Monthly uptime, external alerts and disaster recovery remain unverified. The separate Docker workflow still needs a GitHub Actions run.

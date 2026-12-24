@@ -33,6 +33,8 @@ The [200-order demo](validation/demo.json) ran with 100 moving riders, four API 
 
 ## Dispatch and saturation
 
+See the [deployed Lightsail and Neon comparison](lightsail_burst.md) for the subsequent test using the same 100 riders, capacity and injection schedule.
+
 The [final burst](validation/acceptance-spatial.json) used four API processes, two workers and 100 riders at capacity two. All stayed online. The driver targeted 119 seconds to leave room for the last payment and status change inside the two-minute limit. First placement to last placement took 118.532 s. First placement to last readiness took **118.575 s**. The client measured 118.672 s for the full injection phase.
 
 | Checkpoint | Active | Delivered | Waiting | Stranded | Observed after |
