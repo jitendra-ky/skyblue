@@ -22,7 +22,7 @@ Identity decides whether a verified caller may act on a resource. HTTP verifies 
 
 | Interface and operation | Implemented by | Used by | Purpose |
 | --- | --- | --- | --- |
-| `Authorizer` · `authorize(principal, action, relation)` | `AccessRules` | Orders, Riders, Dispatch, Tracking and Support | Allow or deny one action in the current context. |
+| `Authorizer` · [`authorize`](#uml-class-diagram) | `AccessRules` | Orders, Riders, Dispatch, Tracking and Support | Allow or deny one action in the current context. |
 
 ## External dependencies and their owning modules
 
@@ -30,16 +30,20 @@ Identity calls no other business module. [HTTP](../README.md#shared-infrastructu
 
 ## UML class diagram
 
-**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams)
+An `Implemented by: Module.ClassName` note replaces a class box when this view only uses the interface.
+
+**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams) · [Signature types](../README.md#method-signatures)
 
 ```mermaid
 ---
 config:
+  htmlLabels: false
   class:
     hideEmptyMembersBox: true
     nodeSpacing: 24
     rankSpacing: 60
   flowchart:
+    wrappingWidth: 480
     nodeSpacing: 24
     rankSpacing: 60
 ---
@@ -48,50 +52,45 @@ classDiagram
     namespace Identity {
         class Authorizer {
             <<interface>>
-            +authorize()
-        }
-        class AccessRules {
-            +authorize()
+            +authorize(principal: Principal, action: Action, relation: Relation) Boolean
         }
         class CreateEvalActorsHandler {
-            +handle()
+            +handle(request: EvalRequest) EvalActors
         }
         class IdentityRepository {
             <<interface>>
-            +enabledActor()
-            +createProfiles()
+            +enabledActor(id: Int64) Actor?
+            +createProfiles(request: EvalRequest) ActorProfiles
         }
-        class SqlIdentityRepository
     }
     namespace Http {
         class HttpRoutes {
-            +dispatch()
-            +stream()
+            +dispatch(request: HttpRequest) HttpResponse
+            +stream(request: HttpRequest) EventStream
         }
         class JwtAuth {
-            +authenticate()
+            +authenticate(token: String) Principal
         }
     }
     namespace Orders {
         class GetOrderHandler {
-            +handle()
+            +handle(principal: Principal, orderId: Int64) OrderSnapshot
         }
     }
 
     HttpRoutes --> JwtAuth
     HttpRoutes ..> CreateEvalActorsHandler
     HttpRoutes ..> GetOrderHandler
-    AccessRules ..|> Authorizer
     JwtAuth --> IdentityRepository
     CreateEvalActorsHandler --> IdentityRepository
-    SqlIdentityRepository ..|> IdentityRepository
     GetOrderHandler --> Authorizer
 
+    note for Authorizer "Authorizer<br/>Implemented by: Identity.AccessRules"
+    note for IdentityRepository "IdentityRepository<br/>Implemented by: Identity.SqlIdentityRepository"
+
     style Authorizer fill:#dcfce7,stroke:#16803c,color:#113E25
-    style AccessRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style CreateEvalActorsHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style IdentityRepository fill:#dbeafe,stroke:#2563eb,color:#102A4C
-    style SqlIdentityRepository fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style HttpRoutes fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style JwtAuth fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style GetOrderHandler fill:#ffedd5,stroke:#c25b0c,color:#582902
@@ -133,19 +132,19 @@ sequenceDiagram
     box rgb(220,252,231) Identity
         participant A as Authorizer
     end
-    H->>J: authenticate(token)
+    H->>J: authenticate(token: String) : Principal
     break Invalid signature, algorithm, issuer, audience or expiry
         J-->>H: Reject before dispatch (401)
     end
-    J->>R: enabledActor(id)
+    J->>R: enabledActor(id: Int64) : Actor?
     R-->>J: Account and role, or absent
     alt Disabled, missing or mismatched role
         J-->>H: Authentication failed (401)
     else Verified
         J-->>H: Principal
-        H->>G: handle(principal, orderId)
+        H->>G: handle(principal: Principal, orderId: Int64)<br/>: OrderSnapshot
         Note over G,A: Read only. Use current order facts.
-        G->>A: authorize(principal, action, relation)
+        G->>A: authorize(principal: Principal,<br/>action: Action, relation: Relation) : Boolean
         A-->>G: Allow or deny
         alt Customer owns the order
             G-->>H: Permitted view
@@ -190,11 +189,11 @@ sequenceDiagram
     alt Evaluation disabled
         Note over H: Route absent. No handler call.
     else Enabled
-        H->>C: handle(request)
+        H->>C: handle(request: EvalRequest) : EvalActors
         alt Invalid counts or rider capacity
             C-->>H: Validation error
         else Valid request
-            C->>R: createProfiles(request)
+            C->>R: createProfiles(request: EvalRequest)<br/>: ActorProfiles
             Note over R: Persist matching accounts and profiles
             alt Write confirmed
                 R-->>C: Created actors and profile data

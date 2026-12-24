@@ -23,7 +23,7 @@ Payments verifies the outcome of a provider event against the frozen order total
 
 | Interface and operation | Implemented by | Used by | Purpose |
 | --- | --- | --- | --- |
-| `PaymentReviewWriter` · `ensureReview(work, receipt, reason)` | `PaymentEffects` | Orders | Request a review without exposing webhook processing. |
+| `PaymentReviewWriter` · [`ensureReview`](#uml-class-diagram) | `PaymentEffects` | Orders | Request a review without exposing webhook processing. |
 
 ## External dependencies and their owning modules
 
@@ -35,16 +35,20 @@ Payments verifies the outcome of a provider event against the frozen order total
 
 ## UML class diagram
 
-**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams)
+An `Implemented by: Module.ClassName` note replaces a class box when this view only uses the interface.
+
+**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams) · [Signature types](../README.md#method-signatures)
 
 ```mermaid
 ---
 config:
+  htmlLabels: false
   class:
     hideEmptyMembersBox: true
     nodeSpacing: 24
     rankSpacing: 50
   flowchart:
+    wrappingWidth: 480
     nodeSpacing: 24
     rankSpacing: 50
 ---
@@ -52,48 +56,47 @@ classDiagram
     direction TB
     namespace Payments {
         class ReceivePaymentHandler {
-            +handle()
+            +handle(verifiedEvent: VerifiedPaymentEvent) PaymentOutcome
         }
         class PaymentRules {
-            +decideReceipt()
+            +decideReceipt(event: VerifiedPaymentEvent, order: Order?, paidAt: Instant?, now: Instant) ReceiptOutcome
         }
         class PaymentReviewWriter {
             <<interface>>
-            +ensureReview()
+            +ensureReview(work: UnitOfWork, receipt: PaymentReceipt, reason: ReviewReason) ReviewOutcome
         }
         class PaymentEffects {
-            +ensureReview()
+            +ensureReview(work: UnitOfWork, receipt: PaymentReceipt, reason: ReviewReason) ReviewOutcome
         }
         class PaymentUnitOfWork {
             <<interface>>
-            +lockOrder()
-            +recordOnce()
-            +openReviewOnce()
+            +lockOrder(id: Int64) OrderFacts?
+            +recordOnce(receipt: PaymentReceipt) ReceiptWrite
+            +openReviewOnce(receipt: PaymentReceipt, reason: ReviewReason) ReviewOutcome
         }
-        class SqlPaymentUnitOfWork
     }
     namespace Http {
         class HttpRoutes {
-            +dispatch()
-            +stream()
+            +dispatch(request: HttpRequest) HttpResponse
+            +stream(request: HttpRequest) EventStream
         }
         class WebhookVerifier {
-            +verifyDelivery()
+            +verifyDelivery(rawBody: Bytes, signature: String, now: Instant) Boolean
         }
     }
     namespace Orders {
         class OrderExpiry {
             <<interface>>
-            +expireIfDue()
+            +expireIfDue(work: UnitOfWork, facts: OrderFacts, now: Instant) OrderFacts
         }
     }
     namespace Jobs {
         class UnitOfWork {
             <<interface>>
-            +schedule()
-            +begin()
-            +commit()
-            +rollback()
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
         }
     }
 
@@ -105,15 +108,16 @@ classDiagram
     ReceivePaymentHandler --> OrderExpiry
     ReceivePaymentHandler --> PaymentUnitOfWork
     PaymentEffects --> PaymentUnitOfWork
-    SqlPaymentUnitOfWork ..|> PaymentUnitOfWork
     PaymentUnitOfWork --|> UnitOfWork
+
+    note for PaymentUnitOfWork "PaymentUnitOfWork<br/>Implemented by: Payments.SqlPaymentUnitOfWork"
+    note for OrderExpiry "OrderExpiry<br/>Implemented by: Orders.OrderEffects"
 
     style ReceivePaymentHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style PaymentRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style PaymentReviewWriter fill:#dcfce7,stroke:#16803c,color:#113E25
     style PaymentEffects fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style PaymentUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
-    style SqlPaymentUnitOfWork fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style HttpRoutes fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style WebhookVerifier fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style OrderExpiry fill:#ffedd5,stroke:#c25b0c,color:#582902
@@ -150,7 +154,7 @@ sequenceDiagram
     box rgb(219,234,254) Payments
         participant P as ReceivePaymentHandler
     end
-    H->>V: verifyDelivery(rawBody, signature, now)
+    H->>V: verifyDelivery(rawBody: Bytes,<br/>signature: String, now: Instant) : Boolean
     V-->>H: Verified or rejected
     alt Invalid or stale signature
         Note over H,V: 401. No event consumed.
@@ -161,7 +165,7 @@ sequenceDiagram
         alt Malformed or unsupported event
             Note over H: 400 or 422. No write.
         else Valid success
-            H->>P: handle(verifiedEvent)
+            H->>P: handle(verifiedEvent: VerifiedPaymentEvent)<br/>: PaymentOutcome
             P-->>H: Committed outcome, conflict or unavailable
         end
     end
@@ -202,38 +206,38 @@ sequenceDiagram
     box rgb(255,237,213) Orders
         participant O as OrderExpiry
     end
-    H->>P: handle(verifiedEvent)
-    P->>W: begin()
-    P->>W: lockOrder(id)
+    H->>P: handle(verifiedEvent: VerifiedPaymentEvent)<br/>: PaymentOutcome
+    P->>W: begin() : None
+    P->>W: lockOrder(id: Int64) : OrderFacts?
     W-->>P: Locked order and applied receipt, missing or failed
     break Lookup failed
-        P->>W: rollback()
+        P->>W: rollback() : None
         P-->>H: 503, no unknown-order decision
     end
     opt Order exists
-        P->>O: expireIfDue(work, facts, now)
+        P->>O: expireIfDue(work: UnitOfWork,<br/>facts: OrderFacts, now: Instant) : OrderFacts
         O-->>P: State after any due cancellation
     end
-    P->>R: decideReceipt(event, order, paidAt, now)
+    P->>R: decideReceipt(event: VerifiedPaymentEvent,<br/>order: Order?, paidAt: Instant?, now: Instant)<br/>: ReceiptOutcome<br/>event = verifiedEvent
     R-->>P: Receipt outcome
-    P->>W: recordOnce(receipt)
+    P->>W: recordOnce(receipt: PaymentReceipt)<br/>: ReceiptWrite
     W-->>P: Staged or duplicate event
     alt Duplicate event
-        P->>W: rollback()
+        P->>W: rollback() : None
         P-->>H: 409, original outcome preserved
     else New event
         alt APPLIED
             Note over P,W: Record payment event and revision, stay PLACED
-            P->>W: schedule(CheckRestaurant)
+            P->>W: schedule(job: Job) : None<br/>job = CheckRestaurant
         else AMOUNT_MISMATCH, LATE or EXTRA
-            P->>E: ensureReview(work, receipt, reason)
+            P->>E: ensureReview(work: UnitOfWork,<br/>receipt: PaymentReceipt, reason: ReviewReason)<br/>: ReviewOutcome
             E-->>P: Review staged or already present
         else UNKNOWN_ORDER
             Note over P,W: Retain reported ID without linking an order
         end
-        P->>W: commit()
+        P->>W: commit() : None
         alt Confirmed
-            W-->>P: Durable result
+            W-->>P: Commit confirmed
             P-->>H: Status for recorded outcome
         else Uncertain
             P-->>H: 503, retry same identity
@@ -278,12 +282,12 @@ sequenceDiagram
     end
     Note over P,W: Caller owns the existing transaction
     alt Payment outcome needs investigation
-        P->>E: ensureReview(work, receipt, reason)
+        P->>E: ensureReview(work: UnitOfWork,<br/>receipt: PaymentReceipt, reason: ReviewReason)<br/>: ReviewOutcome
     else Paid order cancelled
         Note over O,E: Orders calls through PaymentReviewWriter
-        O->>E: ensureReview(work, receipt, reason)
+        O->>E: ensureReview(work: UnitOfWork,<br/>receipt: PaymentReceipt, reason: ReviewReason)<br/>: ReviewOutcome<br/>reason = paid cancellation
     end
-    E->>W: openReviewOnce(receipt, reason)
+    E->>W: openReviewOnce(receipt: PaymentReceipt,<br/>reason: ReviewReason) : ReviewOutcome
     W-->>E: Created, already open or failure
     alt Payment handler initiated the review
         E-->>P: Review outcome

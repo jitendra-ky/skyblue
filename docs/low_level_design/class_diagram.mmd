@@ -1,5 +1,6 @@
 ---
 config:
+  htmlLabels: false
   class:
     nodeSpacing: 24
     rankSpacing: 180
@@ -11,289 +12,362 @@ classDiagram
     direction LR
     note "Blue = internal · Green = public interface · Grey = infrastructure · Orange = external in module views"
     note "Arrows show association (solid) or usage (dashed). Triangles show inheritance (solid) or realization (dashed)."
+    note "T? = optional · T[] = collection · None = no return value · TBD = unresolved type in the LLD guide"
     namespace Http {
         class HttpRoutes {
-            +dispatch(request)
-            +stream(request)
+            +dispatch(request: HttpRequest) HttpResponse
+            +stream(request: HttpRequest) EventStream
         }
         class JwtAuth {
-            +authenticate(token)
+            +authenticate(token: String) Principal
         }
         class WebhookVerifier {
-            +verifyDelivery(rawBody, signature, now)
+            +verifyDelivery(rawBody: Bytes, signature: String, now: Instant) Boolean
         }
     }
     namespace Identity {
         class Authorizer {
             <<interface>>
-            +authorize(principal, action, relation)
+            +authorize(principal: Principal, action: Action, relation: Relation) Boolean
         }
         class AccessRules {
-            +authorize(principal, action, relation)
+            +authorize(principal: Principal, action: Action, relation: Relation) Boolean
         }
         class CreateEvalActorsHandler {
-            +handle(request)
+            +handle(request: EvalRequest) EvalActors
         }
         class IdentityRepository {
             <<interface>>
-            +enabledActor(id)
-            +createProfiles(request)
+            +enabledActor(id: Int64) Actor?
+            +createProfiles(request: EvalRequest) ActorProfiles
         }
-        class SqlIdentityRepository
+        class SqlIdentityRepository {
+            +enabledActor(id: Int64) Actor?
+            +createProfiles(request: EvalRequest) ActorProfiles
+        }
     }
     namespace Orders {
         class PlaceOrderHandler {
-            +handle(principal, command)
+            +handle(principal: Principal, command: PlaceOrderCommand) PlaceOrderResult
         }
         class ChangeStatusHandler {
-            +handle(principal, command)
+            +handle(principal: Principal, command: ChangeStatusCommand) StatusReceipt
         }
         class GetOrderHandler {
-            +handle(principal, orderId)
+            +handle(principal: Principal, orderId: Int64) OrderSnapshot
         }
         class PricingRules {
-            +normalizeLines(lines)
-            +quote(menu, lines)
+            +normalizeLines(lines: BasketLine[]) NormalizedLine[]
+            +quote(menu: MenuSnapshot, lines: NormalizedLine[]) Quote
         }
         class OrderRules {
-            +transition(facts, target, principal, reason, now)
-            +pendingDeadline(status, placedAt, paidAt)
-            +dueReason(status, placedAt, paidAt, now)
+            +transition(facts: OrderFacts, target: OrderStatus, principal: Principal, reason: String?, now: Instant) TransitionDecision
+            +pendingDeadline(status: OrderStatus, placedAt: Instant, paidAt: Instant?) Instant?
+            +dueReason(status: OrderStatus, placedAt: Instant, paidAt: Instant?, now: Instant) ClosureReason?
         }
         class OrderExpiry {
             <<interface>>
-            +expireIfDue(work, facts, now)
+            +expireIfDue(work: UnitOfWork, facts: OrderFacts, now: Instant) OrderFacts
         }
         class OrderChangeRecorder {
             <<interface>>
-            +recordChange(work, event)
+            +recordChange(work: UnitOfWork, event: OrderEvent) None
         }
         class OrderEffects {
-            +expireIfDue(work, facts, now)
-            +closeOrder(work, facts, reason)
-            +recordChange(work, event)
+            +expireIfDue(work: UnitOfWork, facts: OrderFacts, now: Instant) OrderFacts
+            +closeOrder(work: UnitOfWork, facts: OrderFacts, reason: ClosureReason) None
+            +recordChange(work: UnitOfWork, event: OrderEvent) None
         }
         class OrderUnitOfWork {
             <<interface>>
-            +findByKey(customerId, key)
-            +menuSnapshot(restaurantId)
-            +lockOrder(id)
-            +save(order, items)
-            +applyTransition(decision)
-            +recordChange(event)
+            +findByKey(customerId: Int64, key: String) StoredPurchase?
+            +menuSnapshot(restaurantId: Int64) MenuSnapshot
+            +lockOrder(id: Int64) OrderFacts?
+            +save(order: Order, items: OrderItem[]) SaveOutcome
+            +applyTransition(decision: TransitionDecision) None
+            +recordChange(event: OrderEvent) None
         }
-        class SqlOrderUnitOfWork
+        class SqlOrderUnitOfWork {
+            +findByKey(customerId: Int64, key: String) StoredPurchase?
+            +menuSnapshot(restaurantId: Int64) MenuSnapshot
+            +lockOrder(id: Int64) OrderFacts?
+            +save(order: Order, items: OrderItem[]) SaveOutcome
+            +applyTransition(decision: TransitionDecision) None
+            +recordChange(event: OrderEvent) None
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
         class CheckPaymentJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
         class CheckRestaurantJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
     }
     namespace Payments {
         class ReceivePaymentHandler {
-            +handle(verifiedEvent)
+            +handle(verifiedEvent: VerifiedPaymentEvent) PaymentOutcome
         }
         class PaymentRules {
-            +decideReceipt(event, order, paidAt, now)
+            +decideReceipt(event: VerifiedPaymentEvent, order: Order?, paidAt: Instant?, now: Instant) ReceiptOutcome
         }
         class PaymentReviewWriter {
             <<interface>>
-            +ensureReview(work, receipt, reason)
+            +ensureReview(work: UnitOfWork, receipt: PaymentReceipt, reason: ReviewReason) ReviewOutcome
         }
         class PaymentEffects {
-            +ensureReview(work, receipt, reason)
+            +ensureReview(work: UnitOfWork, receipt: PaymentReceipt, reason: ReviewReason) ReviewOutcome
         }
         class PaymentUnitOfWork {
             <<interface>>
-            +lockOrder(id)
-            +recordOnce(receipt)
-            +openReviewOnce(receipt, reason)
+            +lockOrder(id: Int64) OrderFacts?
+            +recordOnce(receipt: PaymentReceipt) ReceiptWrite
+            +openReviewOnce(receipt: PaymentReceipt, reason: ReviewReason) ReviewOutcome
         }
-        class SqlPaymentUnitOfWork
+        class SqlPaymentUnitOfWork {
+            +lockOrder(id: Int64) OrderFacts?
+            +recordOnce(receipt: PaymentReceipt) ReceiptWrite
+            +openReviewOnce(receipt: PaymentReceipt, reason: ReviewReason) ReviewOutcome
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
     }
     namespace Riders {
         class ReportPositionHandler {
-            +handle(principal, ping)
+            +handle(principal: Principal, ping: PositionPing) PositionReceipt
         }
         class RiderAvailability {
             <<interface>>
-            +isOnline(position, now)
-            +hasSlot(rider)
+            +isOnline(position: Position?, now: Instant) Boolean
+            +hasSlot(rider: Rider) Boolean
         }
         class RiderRules {
-            +acceptSample(previous, ping, now)
-            +isOnline(position, now)
-            +hasSlot(rider)
+            +acceptSample(previous: Position?, ping: PositionPing, now: Instant) SampleDecision
+            +isOnline(position: Position?, now: Instant) Boolean
+            +hasSlot(rider: Rider) Boolean
         }
         class RiderUnitOfWork {
             <<interface>>
-            +lockRider(id)
-            +savePosition(position)
-            +invalidateOffers(ids)
+            +lockRider(id: Int64) RiderFacts
+            +savePosition(position: Position) PositionVersion
+            +invalidateOffers(ids: Int64[]) None
         }
-        class SqlRiderUnitOfWork
+        class SqlRiderUnitOfWork {
+            +lockRider(id: Int64) RiderFacts
+            +savePosition(position: Position) PositionVersion
+            +invalidateOffers(ids: Int64[]) None
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
         class CheckPresenceJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
     }
     namespace Dispatch {
         class ListOffersHandler {
-            +handle(principal, riderId)
+            +handle(principal: Principal, riderId: Int64) OfferSummary[]
         }
         class AcceptOfferHandler {
-            +handle(principal, command)
+            +handle(principal: Principal, command: AcceptOfferCommand) AssignmentReceipt
         }
         class OfferRules {
-            +eligible(facts, now)
-            +decide(facts, now)
+            +eligible(facts: OfferFacts, now: Instant) Boolean
+            +decide(facts: OfferFacts, now: Instant) OfferDecision
         }
         class OfferCloser {
             <<interface>>
-            +closeOffer(work, offer, reason)
+            +closeOffer(work: UnitOfWork, offer: Offer, reason: OfferCloseReason?) None
         }
         class AssignmentReleaser {
             <<interface>>
-            +release(work, assignment, reason)
+            +release(work: UnitOfWork, assignment: Assignment, reason: ClosureReason) None
         }
         class OfferEffects {
-            +closeOffer(work, offer, reason)
-            +release(work, assignment, reason)
+            +closeOffer(work: UnitOfWork, offer: Offer, reason: OfferCloseReason?) None
+            +release(work: UnitOfWork, assignment: Assignment, reason: ClosureReason) None
         }
         class OfferReader {
             <<interface>>
-            +currentOffers(riderId, now)
+            +currentOffers(riderId: Int64, now: Instant) OfferFacts[]
         }
         class DispatchSearchUnitOfWork {
             <<interface>>
-            +rankNearby(pickup, radius)
-            +lockCandidate(orderId, riderId)
-            +issue(offer)
-            +retryAt(orderId, dueAt)
+            +rankNearby(pickup: GeoPoint, radius: Distance) RankedCandidate[]
+            +lockCandidate(orderId: Int64, riderId: Int64) OfferFacts
+            +issue(offer: Offer) None
+            +retryAt(orderId: Int64, dueAt: Instant) None
         }
-        class SqlDispatchRepository
+        class SqlDispatchRepository {
+            +currentOffers(riderId: Int64, now: Instant) OfferFacts[]
+            +rankNearby(pickup: GeoPoint, radius: Distance) RankedCandidate[]
+            +lockCandidate(orderId: Int64, riderId: Int64) OfferFacts
+            +issue(offer: Offer) None
+            +retryAt(orderId: Int64, dueAt: Instant) None
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
         class OfferAcceptanceUnitOfWork {
             <<interface>>
-            +lockScope(command)
-            +now()
-            +acceptIfLive(facts, grant)
-            +closeAndRetry(facts, reason)
-            +schedule(job)
+            +lockScope(command: AcceptOfferCommand) OfferFacts
+            +now() Instant
+            +acceptIfLive(facts: OfferFacts, grant: OfferGrant) AcceptanceOutcome
+            +closeAndRetry(facts: OfferFacts, reason: OfferCloseReason) None
+            +schedule(job: Job) None
         }
-        class SqlOfferAcceptanceUnitOfWork
+        class SqlOfferAcceptanceUnitOfWork {
+            +lockScope(command: AcceptOfferCommand) OfferFacts
+            +now() Instant
+            +acceptIfLive(facts: OfferFacts, grant: OfferGrant) AcceptanceOutcome
+            +closeAndRetry(facts: OfferFacts, reason: OfferCloseReason) None
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
         class FindRiderJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
         class WakeNearbyJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
         class ExpireOfferJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
         class CheckDispatchWaitJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
     }
     namespace Tracking {
         class TrackOrderHandler {
-            +handle(principal, orderId)
+            +handle(principal: Principal, orderId: Int64) OrderStream
         }
         class SubscriptionHub {
-            +subscribe(scope, cursor)
-            +publishLatest(view)
-            +unsubscribe(scope)
+            +subscribe(scope: TrackingScope, cursor: StreamCursor) SubscriptionResultTBD
+            +publishLatest(view: OrderSnapshot) None
+            +unsubscribe(scope: TrackingScope) None
         }
         class OrderSnapshotReader {
             <<interface>>
-            +readSnapshot(principal, orderId, asOf)
+            +readSnapshot(principal: Principal, orderId: Int64, asOf: Instant) OrderSnapshot?
         }
         class OrderStreamReader {
             <<interface>>
-            +changedViews(scopes, cursors)
+            +changedViews(scopes: TrackingScope[], cursors: StreamCursor[]) OrderSnapshot[]
         }
-        class SqlOrderSnapshotReader
+        class SqlOrderSnapshotReader {
+            +readSnapshot(principal: Principal, orderId: Int64, asOf: Instant) OrderSnapshot?
+            +changedViews(scopes: TrackingScope[], cursors: StreamCursor[]) OrderSnapshot[]
+        }
         class TrackingRules {
-            +visibleTracking(facts, asOf)
+            +visibleTracking(facts: TrackingFacts, asOf: Instant) VisibleTracking
         }
         class EtaEstimator {
             <<interface>>
-            +estimate(route, at, settings)
+            +estimate(route: Route, at: Instant, settings: EtaSettings) Instant?
         }
         class DistanceEstimator {
-            +estimate(route, at, settings)
+            +estimate(route: Route, at: Instant, settings: EtaSettings) Instant?
         }
         class TrackingUnitOfWork {
             <<interface>>
-            +inputs(orderId)
-            +saveIfCurrent(facts, estimate)
-            +clearIfStale(facts, now)
+            +inputs(orderId: Int64) TrackingFacts
+            +saveIfCurrent(facts: TrackingFacts, estimate: Instant) Boolean
+            +clearIfStale(facts: TrackingFacts, now: Instant) Boolean
         }
-        class SqlTrackingUnitOfWork
+        class SqlTrackingUnitOfWork {
+            +inputs(orderId: Int64) TrackingFacts
+            +saveIfCurrent(facts: TrackingFacts, estimate: Instant) Boolean
+            +clearIfStale(facts: TrackingFacts, now: Instant) Boolean
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
         class CheckFreshnessJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
         class CheckPickupJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
         class RefreshEtaJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
     }
     namespace Support {
         class AskSupportHandler {
-            +handle(principal, question)
+            +handle(principal: Principal, question: SupportQuestion) SupportAnswer
         }
         class SupportTools {
-            +getOrderSnapshot(scope)
-            +getDelayAssessment(scope, snapshot)
+            +getOrderSnapshot(scope: SupportScope) SupportSnapshot
+            +getDelayAssessment(scope: SupportScope, snapshot: SupportSnapshot) DelayAssessment?
         }
         class DelayRules {
-            +assessDelay(snapshot, evidence, asOf)
+            +assessDelay(snapshot: SupportSnapshot, evidence: DelayEvidence, asOf: Instant) DelayAssessment
         }
         class SupportModel {
             <<interface>>
-            +requestTools(question)
-            +explain(facts)
+            +requestTools(question: String) ToolRequest[]
+            +explain(facts: SupportFacts) String
         }
         class OpenAIAdapter {
-            +requestTools(question)
-            +explain(facts)
+            +requestTools(question: String) ToolRequest[]
+            +explain(facts: SupportFacts) String
         }
         class DelayEvidenceReader {
             <<interface>>
-            +readAt(orderId, revision, asOf)
+            +readAt(orderId: Int64, revision: Int64, asOf: Instant) DelayEvidence?
         }
         class ToolAuditWriter {
             <<interface>>
-            +recordCall(call)
+            +recordCall(call: ToolCall) AuditResultTBD
         }
         class DelayAssessmentUnitOfWork {
             <<interface>>
-            +saveAssessmentIfCurrent(assessment)
+            +saveAssessmentIfCurrent(assessment: DelayAssessment) Boolean
         }
-        class SqlSupportRepository
+        class SqlSupportRepository {
+            +readAt(orderId: Int64, revision: Int64, asOf: Instant) DelayEvidence?
+            +recordCall(call: ToolCall) AuditResultTBD
+            +saveAssessmentIfCurrent(assessment: DelayAssessment) Boolean
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
         class AssessDelayJobHandler {
-            +run(claim)
+            +run(claim: JobClaim) JobOutcome
         }
     }
     namespace Jobs {
         class JobRunner {
-            +runOnce(queue)
-            +recoverExpired(now)
+            +runOnce(queue: QueueName) None
+            +recoverExpired(now: Instant) None
         }
         class JobQueue {
             <<interface>>
-            +claimDue(queue, now)
-            +finish(work, claim)
-            +reconcile(now)
+            +claimDue(queue: QueueName, now: Instant) JobClaim[]
+            +finish(work: UnitOfWork, claim: JobClaim) ClaimCheckTBD
+            +reconcile(now: Instant) None
         }
-        class SqlJobQueue
+        class SqlJobQueue {
+            +claimDue(queue: QueueName, now: Instant) JobClaim[]
+            +finish(work: UnitOfWork, claim: JobClaim) ClaimCheckTBD
+            +reconcile(now: Instant) None
+        }
         class UnitOfWork {
             <<interface>>
-            +schedule(job)
-            +begin()
-            +commit()
-            +rollback()
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
         }
     }
 

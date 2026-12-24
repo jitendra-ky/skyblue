@@ -25,7 +25,7 @@ Tracking publishes a customer’s current order view and estimates arrival. **St
 
 | Interface and operation | Implemented by | Used by | Purpose |
 | --- | --- | --- | --- |
-| `OrderSnapshotReader` · `readSnapshot(principal, orderId, asOf)` | `SqlOrderSnapshotReader` | Orders and Support | Return the view permitted for one caller, order and observation time. |
+| `OrderSnapshotReader` · [`readSnapshot`](#uml-class-diagram) | `SqlOrderSnapshotReader` | Orders and Support | Return the view permitted for one caller, order and observation time. |
 
 ## External dependencies and their owning modules
 
@@ -37,89 +37,92 @@ Assignment, location and order changes arrive through stored facts and [queued w
 
 ## UML class diagram
 
-**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams)
+An `Implemented by: Module.ClassName` note replaces a class box when this view only uses the interface.
+
+**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams) · [Signature types](../README.md#method-signatures) · [TBD](../README.md#signature-types-to-confirm)
 
 ```mermaid
 ---
 config:
+  htmlLabels: false
   class:
     hideEmptyMembersBox: true
     nodeSpacing: 24
-    rankSpacing: 145
+    rankSpacing: 86
   flowchart:
+    wrappingWidth: 480
     nodeSpacing: 24
-    rankSpacing: 145
+    rankSpacing: 86
 ---
 classDiagram
-    direction TB
-    namespace Tracking {
-        class TrackOrderHandler {
-            +handle()
-        }
-        class SubscriptionHub {
-            +subscribe()
-            +publishLatest()
-            +unsubscribe()
-        }
-        class OrderSnapshotReader {
-            <<interface>>
-            +readSnapshot()
-        }
-        class OrderStreamReader {
-            <<interface>>
-            +changedViews()
-        }
-        class SqlOrderSnapshotReader
-        class TrackingRules {
-            +visibleTracking()
-        }
-        class EtaEstimator {
-            <<interface>>
-            +estimate()
-        }
-        class DistanceEstimator {
-            +estimate()
-        }
-        class TrackingUnitOfWork {
-            <<interface>>
-            +inputs()
-            +saveIfCurrent()
-            +clearIfStale()
-        }
-        class SqlTrackingUnitOfWork
-        class CheckFreshnessJobHandler {
-            +run()
-        }
-        class CheckPickupJobHandler {
-            +run()
-        }
-        class RefreshEtaJobHandler {
-            +run()
-        }
-    }
+    direction LR
     namespace Http {
         class HttpRoutes {
-            +dispatch()
-            +stream()
+            +dispatch(request: HttpRequest) HttpResponse
+            +stream(request: HttpRequest) EventStream
         }
     }
     namespace Identity {
         class Authorizer {
             <<interface>>
-            +authorize()
+            +authorize(principal: Principal, action: Action, relation: Relation) Boolean
+        }
+    }
+    namespace Tracking {
+        class TrackOrderHandler {
+            +handle(principal: Principal, orderId: Int64) OrderStream
+        }
+        class SubscriptionHub {
+            +subscribe(scope: TrackingScope, cursor: StreamCursor) SubscriptionResultTBD
+            +publishLatest(view: OrderSnapshot) None
+            +unsubscribe(scope: TrackingScope) None
+        }
+        class OrderSnapshotReader {
+            <<interface>>
+            +readSnapshot(principal: Principal, orderId: Int64, asOf: Instant) OrderSnapshot?
+        }
+        class OrderStreamReader {
+            <<interface>>
+            +changedViews(scopes: TrackingScope[], cursors: StreamCursor[]) OrderSnapshot[]
+        }
+        class SqlOrderSnapshotReader {
+            +readSnapshot(principal: Principal, orderId: Int64, asOf: Instant) OrderSnapshot?
+            +changedViews(scopes: TrackingScope[], cursors: StreamCursor[]) OrderSnapshot[]
+        }
+        class TrackingRules {
+            +visibleTracking(facts: TrackingFacts, asOf: Instant) VisibleTracking
+        }
+        class EtaEstimator {
+            <<interface>>
+            +estimate(route: Route, at: Instant, settings: EtaSettings) Instant?
+        }
+        class TrackingUnitOfWork {
+            <<interface>>
+            +inputs(orderId: Int64) TrackingFacts
+            +saveIfCurrent(facts: TrackingFacts, estimate: Instant) Boolean
+            +clearIfStale(facts: TrackingFacts, now: Instant) Boolean
+        }
+        class CheckFreshnessJobHandler {
+            +run(claim: JobClaim) JobOutcome
+        }
+        class CheckPickupJobHandler {
+            +run(claim: JobClaim) JobOutcome
+        }
+        class RefreshEtaJobHandler {
+            +run(claim: JobClaim) JobOutcome
         }
     }
     namespace Jobs {
         class UnitOfWork {
             <<interface>>
-            +schedule()
-            +begin()
-            +commit()
-            +rollback()
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
         }
         class JobRunner {
-            +runOnce()
-            +recoverExpired()
+            +runOnce(queue: QueueName) None
+            +recoverExpired(now: Instant) None
         }
     }
 
@@ -132,8 +135,6 @@ classDiagram
     SqlOrderSnapshotReader ..|> OrderSnapshotReader
     SqlOrderSnapshotReader ..|> OrderStreamReader
     SqlOrderSnapshotReader --> TrackingRules
-    DistanceEstimator ..|> EtaEstimator
-    SqlTrackingUnitOfWork ..|> TrackingUnitOfWork
     TrackingUnitOfWork --|> UnitOfWork
     JobRunner ..> CheckFreshnessJobHandler
     JobRunner ..> CheckPickupJobHandler
@@ -146,6 +147,10 @@ classDiagram
     RefreshEtaJobHandler --> EtaEstimator
     RefreshEtaJobHandler --> TrackingRules
 
+    note for EtaEstimator "EtaEstimator<br/>Implemented by: Tracking.DistanceEstimator"
+    note for TrackingUnitOfWork "TrackingUnitOfWork<br/>Implemented by: Tracking.SqlTrackingUnitOfWork"
+    note for Authorizer "Authorizer<br/>Implemented by: Identity.AccessRules"
+
     style TrackOrderHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style SubscriptionHub fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style OrderSnapshotReader fill:#dcfce7,stroke:#16803c,color:#113E25
@@ -153,9 +158,7 @@ classDiagram
     style SqlOrderSnapshotReader fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style TrackingRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style EtaEstimator fill:#dbeafe,stroke:#2563eb,color:#102A4C
-    style DistanceEstimator fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style TrackingUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
-    style SqlTrackingUnitOfWork fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style CheckFreshnessJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style CheckPickupJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style RefreshEtaJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
@@ -203,21 +206,21 @@ sequenceDiagram
     box rgb(255,237,213) Identity
         participant A as Authorizer
     end
-    H->>T: handle(principal, orderId)
-    T->>A: authorize(principal, track, relation)
+    H->>T: handle(principal: Principal, orderId: Int64)<br/>: OrderStream
+    T->>A: authorize(principal: Principal,<br/>action: Action, relation: Relation) : Boolean<br/>action = track
     A-->>T: Current ownership decision
     break Denied
         T-->>H: No stream or order data
     end
-    T->>S: readSnapshot(principal, orderId, asOf)
+    T->>S: readSnapshot(principal: Principal,<br/>orderId: Int64, asOf: Instant)<br/>: OrderSnapshot?
     S-->>T: Current authorized view or failure
     alt Missing, inaccessible or unavailable
         T-->>H: Request error before streaming
     else Already closed
-        T-->>H: Cleared terminal snapshot and EOF
+        T-->>H: Stream with cleared terminal view and EOF
     else Open
-        T-->>H: Full snapshot with cursor
-        T->>B: subscribe(scope, cursor)
+        T-->>H: Stream starting with full snapshot and cursor
+        T->>B: subscribe(scope: TrackingScope,<br/>cursor: StreamCursor) : SubscriptionResultTBD
         B-->>T: Subscription ready for immediate catch-up
     end
     Note over H,B: No transaction remains open for the stream
@@ -256,11 +259,11 @@ sequenceDiagram
         participant R as TrackingRules
     end
     Note over T,S: Call via OrderSnapshotReader, short read only
-    T->>S: readSnapshot(principal, orderId, asOf)
+    T->>S: readSnapshot(principal: Principal,<br/>orderId: Int64, asOf: Instant)<br/>: OrderSnapshot?
     alt Order missing or scope lost
         S-->>T: No permitted view
     else Authorized
-        S->>R: visibleTracking(facts, asOf)
+        S->>R: visibleTracking(facts: TrackingFacts,<br/>asOf: Instant) : VisibleTracking
         R-->>S: Allowed live fields or cleared values
         S-->>T: View with revision and observation time
     end
@@ -299,22 +302,22 @@ sequenceDiagram
         participant R as TrackingRules
     end
     loop Immediately, then every 500 ms while subscribed
-        B->>S: changedViews(scopes, cursors)
+        B->>S: changedViews(scopes: TrackingScope[],<br/>cursors: StreamCursor[]) : OrderSnapshot[]
         S-->>B: Batch of changed views or read failure
         Note over B,S: Release the read connection
         break Access lost, disconnect or stream failure
-            T->>B: unsubscribe(scope)
+            T->>B: unsubscribe(scope: TrackingScope) : None
             B-->>T: Removed
             T-->>H: End feed
         end
         loop Each changed view or time-only visibility change
-            B->>B: publishLatest(view)
-            B->>R: visibleTracking(facts, asOf)
+            B->>B: publishLatest(view: OrderSnapshot)<br/>: None
+            B->>R: visibleTracking(facts: TrackingFacts,<br/>asOf: Instant) : VisibleTracking
             R-->>B: Fields allowed at send time
             break Closed
                 B-->>T: Final view replaces buffered updates
                 T--)H: Terminal frame with live fields cleared
-                T->>B: unsubscribe(scope)
+                T->>B: unsubscribe(scope: TrackingScope) : None
                 B-->>T: Removed
                 T-->>H: EOF
             end
@@ -360,30 +363,30 @@ sequenceDiagram
         participant R as TrackingRules
         participant E as EtaEstimator
     end
-    J->>F: run(claim)
-    F->>W: inputs(orderId)
+    J->>F: run(claim: JobClaim) : JobOutcome
+    F->>W: inputs(orderId: Int64) : TrackingFacts
     W-->>F: Assignment, stage, position, route and versions
     opt Usable inputs and active assignment
-        F->>E: estimate(route, at, settings)
+        F->>E: estimate(route: Route, at: Instant,<br/>settings: EtaSettings) : Instant?
         E-->>F: Arrival estimate or unsupported
     end
-    F->>W: begin()
+    F->>W: begin() : None
     Note over F,W: Verify claim and current inputs under lock
-    F->>R: visibleTracking(facts, asOf)
+    F->>R: visibleTracking(facts: TrackingFacts,<br/>asOf: Instant) : VisibleTracking
     R-->>F: Visibility decision
     alt Current and supported
-        F->>W: saveIfCurrent(facts, estimate)
-        W-->>F: Saved or superseded
+        F->>W: saveIfCurrent(facts: TrackingFacts,<br/>estimate: Instant) : Boolean
+        W-->>F: True if saved, false if superseded
     else Unsupported or stale
-        F->>W: clearIfStale(facts, now)
-        W-->>F: Cleared or unchanged
+        F->>W: clearIfStale(facts: TrackingFacts,<br/>now: Instant) : Boolean
+        W-->>F: True if cleared, false if unchanged
     end
     alt Inputs changed while calculating
         Note over F,W: Discard obsolete result, requeue newer inputs if needed
     else Material estimate change
-        F->>W: schedule(AssessDelay)
+        F->>W: schedule(job: Job) : None<br/>job = AssessDelay
         opt First reliable expected pickup before collection
-            F->>W: schedule(CheckPickup)
+            F->>W: schedule(job: Job) : None<br/>job = CheckPickup
         end
     end
     Note over F,W: Commit with completion or roll back on lost claim
@@ -424,7 +427,7 @@ sequenceDiagram
         participant D as DistanceEstimator
     end
     Note over F,D: Via EtaEstimator, outside write locks
-    F->>D: estimate(route, at, settings)
+    F->>D: estimate(route: Route, at: Instant,<br/>settings: EtaSettings) : Instant?
     alt Unreliable route, speed or pickup wait
         D-->>F: No supported estimate
     else Reliable inputs
@@ -469,27 +472,27 @@ sequenceDiagram
         participant W as TrackingUnitOfWork
         participant R as TrackingRules
     end
-    J->>C: run(claim)
-    C->>W: begin()
-    C->>W: inputs(orderId)
+    J->>C: run(claim: JobClaim) : JobOutcome
+    C->>W: begin() : None
+    C->>W: inputs(orderId: Int64) : TrackingFacts
     W-->>C: Current assignment, position revision and age
     alt Assignment or revision changed
         Note over C,W: Ignore obsolete timer
     else Same source
-        C->>R: visibleTracking(facts, asOf)
+        C->>R: visibleTracking(facts: TrackingFacts,<br/>asOf: Instant) : VisibleTracking
         R-->>C: Visible point and ETA policy
         alt At least 60 seconds old or unverifiable
-            C->>W: clearIfStale(facts, now)
-            W-->>C: Status only
+            C->>W: clearIfStale(facts: TrackingFacts,<br/>now: Instant) : Boolean
+            W-->>C: Whether the view changed<br/>Status only
         else At least 15 seconds old
-            C->>W: clearIfStale(facts, now)
-            W-->>C: Aged point without live ETA
+            C->>W: clearIfStale(facts: TrackingFacts,<br/>now: Instant) : Boolean
+            W-->>C: Whether the view changed<br/>Aged point without live ETA
         else Still fresh
             Note over C,W: No premature clearing
         end
         opt Material visibility change
             Note over W: Advance revision and preserve first ETA
-            C->>W: schedule(AssessDelay)
+            C->>W: schedule(job: Job) : None<br/>job = AssessDelay
         end
     end
     Note over C,W: Commit with completion or roll back on lost claim
@@ -527,18 +530,18 @@ sequenceDiagram
         participant W as TrackingUnitOfWork
         participant R as TrackingRules
     end
-    J->>C: run(claim)
-    C->>W: begin()
-    C->>W: inputs(orderId)
+    J->>C: run(claim: JobClaim) : JobOutcome
+    C->>W: begin() : None
+    C->>W: inputs(orderId: Int64) : TrackingFacts
     W-->>C: Assignment, stage and pickup expectation
     alt Same active assignment, due and still awaiting pickup
-        C->>R: visibleTracking(facts, asOf)
+        C->>R: visibleTracking(facts: TrackingFacts,<br/>asOf: Instant) : VisibleTracking
         R-->>C: Current ETA support
         opt No reliable revised wait
-            C->>W: clearIfStale(facts, now)
-            W-->>C: Current estimate withheld, baseline retained
+            C->>W: clearIfStale(facts: TrackingFacts,<br/>now: Instant) : Boolean
+            W-->>C: Whether the ETA was cleared<br/>Keep the original estimate
         end
-        C->>W: schedule(AssessDelay)
+        C->>W: schedule(job: Job) : None<br/>job = AssessDelay
     else Already picked up, replaced or closed
         Note over C,W: No wait recorded for this claim
     end

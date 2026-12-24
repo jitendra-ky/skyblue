@@ -1,0 +1,5 @@
+- when you work in a feature you have to create a seperate branch. and keep clean commit history. then merge this branch in main with a "merge commit"
+- you have to understnad the docs/ first before making any changes.
+- implementation plan is in docs/implementation_guide.md
+- docker is not installed in the system and you are not allowed to install it, we are depend on github Actions for testing our docker setup.
+- we will use uv in the project not pip.

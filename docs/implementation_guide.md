@@ -1,0 +1,171 @@
+# Implementation Milestones
+
+Each milestone should have a **clear scope and independently verifiable completion criteria**.
+
+### M1 — Project Foundation
+- Set up directory structure, dependencies, configuration, Docker, linting and testing framework.
+- **Success criteria:** Application starts, PostgreSQL connects, health check passes, and test runner works.
+
+### M2 — Database Foundation
+- Implement all 16 database models, migrations, relationships, constraints, indexes and triggers.
+- **Success criteria:** Migrations succeed on an empty database, and database integrity tests pass.
+
+### M3 — Shared Infrastructure
+- Implement transaction management, dependency injection, job queue, worker execution, retries and recovery.
+- **Success criteria:** Transactions commit and roll back correctly. Workers execute scheduled jobs and recover abandoned jobs.
+
+### M4 — Identity Module
+- Implement actor management, JWT authentication and authorization rules.
+- **Success criteria:** All four roles work correctly. Invalid credentials and unauthorized actions are rejected.
+
+### M5 — Orders Module
+- Implement pricing, order placement, idempotency, lifecycle and cancellation rules.
+- **Success criteria:** Valid orders succeed, illegal transitions fail, and 20 concurrent identical requests create exactly one order.
+
+### M6 — Payments Module
+- Implement webhook verification, payment processing, duplicate prevention and payment reviews.
+- **Success criteria:** Valid payments succeed once. Forged, duplicate and mismatched payments cannot incorrectly mark an order paid.
+
+### M7 — Riders Module
+- Implement location ingestion, availability, capacity checks and geospatial searches.
+- **Success criteria:** Nearest eligible riders are identified correctly, and riders become offline after 60 seconds of inactivity.
+
+### M8 — Dispatch Module
+- Implement asynchronous rider selection, offers, expiration, assignment and capacity management.
+- **Success criteria:** Expired offers are rejected, reassignment works, and 100 repeated concurrency tests produce zero double assignments or capacity violations.
+
+### M9 — Tracking Module
+- Implement order snapshots, ETA calculations, location visibility and subscription management.
+- **Success criteria:** ETA updates correctly, stale locations are handled, and delivery clears live tracking data.
+
+### M10 — AI Support Module
+- Implement AI tool integration, order queries, delay classification and fallback handling.
+- **Success criteria:** Responses are grounded in actual order data, unauthorized access fails, and model failures have safe fallbacks.
+
+### M11 — API Layer
+- Implement FastAPI routes, validation, authentication integration, error handling, SSE and OpenAPI.
+- **Success criteria:** All 10 required endpoints pass contract tests, SSE delivers live updates, and `/docs` is accessible.
+
+### M12 — System Validation
+- Implement simulator, end-to-end workflows, load testing and failure recovery tests.
+- **Success criteria:** Complete the documented acceptance tests, including 300 orders and 100 riders in two minutes, with zero correctness violations.
+
+### M13 — Deployment
+- Configure hosting, environment variables, database migrations, monitoring and documentation.
+- **Success criteria:** The deployed system passes an end-to-end order lifecycle test and all required evaluation hooks work.
+
+### M14 — Bonus Features *(Optional)*
+- Implement batching, surge-aware assignment and rate limiting.
+- **Success criteria:** Each implemented feature passes its acceptance tests without breaking existing functionality.
+
+---
+
+## Definition of Done
+
+Every milestone must satisfy the following checklist before being marked complete.
+
+- [ ] Implementation matches the agreed LLD.
+- [ ] Relevant unit tests pass.
+- [ ] Relevant integration tests pass.
+- [ ] Edge cases and failure scenarios are covered.
+- [ ] Previous milestone tests still pass.
+- [ ] Linting and formatting checks pass.
+- [ ] Documentation reflects implementation changes.
+- [ ] Completion criteria are verified with recorded test results.
+
+**Development strategy:** Complete business modules using direct handler-level tests before introducing the API layer. Use test doubles for unfinished dependencies and real PostgreSQL for database and concurrency verification.
+
+## directory structure
+- just a rough idea not exact needed
+
+skyblue/
+├── docs/
+│   ├── requirements/
+│   ├── high_level_design/
+│   ├── low_level_design/
+│   ├── implementation_guide.md
+│   └── problem_statement.md
+│
+├── tomato/
+│   ├── __init__.py
+│   ├── api.py
+│   ├── worker.py
+│   ├── bootstrap.py
+│   ├── config.py
+│   │
+│   ├── http/
+│   │   ├── routes/
+│   │   ├── schemas/
+│   │   ├── middleware/
+│   │   ├── auth.py
+│   │   └── errors.py
+│   │
+│   ├── runner/
+│   │   ├── runner.py
+│   │   ├── registry.py
+│   │   ├── queue.py
+│   │   └── recovery.py
+│   │
+│   ├── identity/
+│   ├── orders/
+│   ├── payments/
+│   ├── riders/
+│   ├── dispatch/
+│   ├── tracking/
+│   ├── support/
+│   │
+│   ├── shared/
+│   │   ├── exceptions.py
+│   │   ├── unit_of_work.py
+│   │   └── types.py
+│   │
+│   └── adapters/
+│       ├── postgres/
+│       │   ├── database.py
+│       │   ├── models/
+│       │   ├── repositories/
+│       │   ├── readers/
+│       │   ├── unit_of_work/
+│       │   └── job_queue.py
+│       ├── payment_provider.py
+│       └── ai_model.py
+│
+├── migrations/
+│   ├── versions/
+│   └── env.py
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── contract/
+│   ├── concurrency/
+│   ├── recovery/
+│   ├── architecture/
+│   └── conftest.py
+│
+├── scripts/
+│   ├── seed.py
+│   └── simulator.py
+│
+├── .github/workflows/
+├── .env.example
+├── .gitignore
+├── alembic.ini
+├── compose.yaml
+├── Dockerfile
+├── pyproject.toml
+├── uv.lock
+└── README.md
+
+orders/
+├── __init__.py
+├── contracts.py       # Public cross-module interfaces
+├── handlers.py        # API use-case handlers
+├── job_handlers.py    # Background job handlers
+├── rules.py           # OrderRules, PricingRules
+├── effects.py         # OrderEffects
+├── ports.py           # Persistence interfaces
+├── types.py           # Commands, results and data types
+└── exceptions.py      # Module-specific exceptions
+
+this is the directory structure that we should follow not strict, just a idea 

@@ -36,87 +36,86 @@ The model provider is external to the application. Support owns `OpenAIAdapter` 
 
 ## UML class diagram
 
-**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams)
+An `Implemented by: Module.ClassName` note replaces a class box when this view only uses the interface.
+
+**Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation · [UML key](../README.md#reading-the-diagrams) · [Signature types](../README.md#method-signatures) · [TBD](../README.md#signature-types-to-confirm)
 
 ```mermaid
 ---
 config:
+  htmlLabels: false
   class:
     hideEmptyMembersBox: true
     nodeSpacing: 24
-    rankSpacing: 105
+    rankSpacing: 86
   flowchart:
+    wrappingWidth: 480
     nodeSpacing: 24
-    rankSpacing: 105
+    rankSpacing: 86
 ---
 classDiagram
-    direction TB
-    namespace Jobs {
-        class JobRunner {
-            +runOnce()
-            +recoverExpired()
-        }
-        class UnitOfWork {
-            <<interface>>
-            +schedule()
-            +begin()
-            +commit()
-            +rollback()
-        }
-    }
+    direction LR
     namespace Tracking {
         class OrderSnapshotReader {
             <<interface>>
-            +readSnapshot()
+            +readSnapshot(principal: Principal, orderId: Int64, asOf: Instant) OrderSnapshot?
         }
     }
     namespace Identity {
         class Authorizer {
             <<interface>>
-            +authorize()
-        }
-    }
-    namespace Http {
-        class HttpRoutes {
-            +dispatch()
-            +stream()
+            +authorize(principal: Principal, action: Action, relation: Relation) Boolean
         }
     }
     namespace Support {
         class AskSupportHandler {
-            +handle()
+            +handle(principal: Principal, question: SupportQuestion) SupportAnswer
         }
         class SupportTools {
-            +getOrderSnapshot()
-            +getDelayAssessment()
+            +getOrderSnapshot(scope: SupportScope) SupportSnapshot
+            +getDelayAssessment(scope: SupportScope, snapshot: SupportSnapshot) DelayAssessment?
         }
         class DelayRules {
-            +assessDelay()
+            +assessDelay(snapshot: SupportSnapshot, evidence: DelayEvidence, asOf: Instant) DelayAssessment
         }
         class SupportModel {
             <<interface>>
-            +requestTools()
-            +explain()
-        }
-        class OpenAIAdapter {
-            +requestTools()
-            +explain()
+            +requestTools(question: String) ToolRequest[]
+            +explain(facts: SupportFacts) String
         }
         class DelayEvidenceReader {
             <<interface>>
-            +readAt()
+            +readAt(orderId: Int64, revision: Int64, asOf: Instant) DelayEvidence?
         }
         class ToolAuditWriter {
             <<interface>>
-            +recordCall()
+            +recordCall(call: ToolCall) AuditResultTBD
         }
         class DelayAssessmentUnitOfWork {
             <<interface>>
-            +saveAssessmentIfCurrent()
+            +saveAssessmentIfCurrent(assessment: DelayAssessment) Boolean
         }
-        class SqlSupportRepository
         class AssessDelayJobHandler {
-            +run()
+            +run(claim: JobClaim) JobOutcome
+        }
+    }
+    namespace Jobs {
+        class JobRunner {
+            +runOnce(queue: QueueName) None
+            +recoverExpired(now: Instant) None
+        }
+        class UnitOfWork {
+            <<interface>>
+            +schedule(job: Job) None
+            +begin() None
+            +commit() None
+            +rollback() None
+        }
+    }
+    namespace Http {
+        class HttpRoutes {
+            +dispatch(request: HttpRequest) HttpResponse
+            +stream(request: HttpRequest) EventStream
         }
     }
 
@@ -128,25 +127,26 @@ classDiagram
     SupportTools --> OrderSnapshotReader
     SupportTools --> DelayEvidenceReader
     SupportTools --> DelayRules
-    OpenAIAdapter ..|> SupportModel
-    SqlSupportRepository ..|> DelayEvidenceReader
-    SqlSupportRepository ..|> ToolAuditWriter
-    SqlSupportRepository ..|> DelayAssessmentUnitOfWork
     JobRunner ..> AssessDelayJobHandler
     AssessDelayJobHandler --> DelayEvidenceReader
     AssessDelayJobHandler --> DelayRules
     AssessDelayJobHandler --> DelayAssessmentUnitOfWork
     DelayAssessmentUnitOfWork --|> UnitOfWork
 
+    note for OrderSnapshotReader "OrderSnapshotReader<br/>Implemented by: Tracking.SqlOrderSnapshotReader"
+    note for Authorizer "Authorizer<br/>Implemented by: Identity.AccessRules"
+    note for SupportModel "SupportModel<br/>Implemented by: Support.OpenAIAdapter"
+    note for DelayEvidenceReader "DelayEvidenceReader<br/>Implemented by: Support.SqlSupportRepository"
+    note for ToolAuditWriter "ToolAuditWriter<br/>Implemented by: Support.SqlSupportRepository"
+    note for DelayAssessmentUnitOfWork "DelayAssessmentUnitOfWork<br/>Implemented by: Support.SqlSupportRepository"
+
     style AskSupportHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style SupportTools fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style DelayRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style SupportModel fill:#dbeafe,stroke:#2563eb,color:#102A4C
-    style OpenAIAdapter fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style DelayEvidenceReader fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style ToolAuditWriter fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style DelayAssessmentUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C
-    style SqlSupportRepository fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style AssessDelayJobHandler fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style HttpRoutes fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style Authorizer fill:#ffedd5,stroke:#c25b0c,color:#582902
@@ -190,40 +190,40 @@ sequenceDiagram
     box rgb(255,237,213) Identity
         participant A as Authorizer
     end
-    H->>Q: handle(principal, question)
-    Q->>A: authorize(principal, ask, relation)
+    H->>Q: handle(principal: Principal,<br/>question: SupportQuestion) : SupportAnswer
+    Q->>A: authorize(principal: Principal,<br/>action: Action, relation: Relation) : Boolean<br/>action = ask
     A-->>Q: Access decision for explicit order
     break Missing scope or denied
         Q-->>H: Reject without tools or model calls
     end
-    Q->>M: requestTools(question)
+    Q->>M: requestTools(question: String) : ToolRequest[]<br/>question = scoped question text
     M-->>Q: Proposed calls or model unavailable
     loop Initial pass and at most one refresh on change
-        Q->>T: getOrderSnapshot(scope)
+        Q->>T: getOrderSnapshot(scope: SupportScope)<br/>: SupportSnapshot
         T-->>Q: Authorized snapshot or failure
-        Q->>W: recordCall(snapshot metadata)
+        Q->>W: recordCall(call: ToolCall) : AuditResultTBD<br/>call = snapshot metadata
         W-->>Q: Audit outcome
         break Cannot verify current order
             Q-->>H: 503 if unavailable, no disclosure if access lost
         end
         opt Delay or combined question
-            Q->>T: getDelayAssessment(scope, snapshot)
+            Q->>T: getDelayAssessment(scope: SupportScope,<br/>snapshot: SupportSnapshot) : DelayAssessment?
             T-->>Q: Supported explanation or insufficient evidence
-            Q->>W: recordCall(assessment metadata)
+            Q->>W: recordCall(call: ToolCall) : AuditResultTBD<br/>call = assessment metadata
             W-->>Q: Audit outcome
         end
         opt Model available
-            Q->>M: explain(facts)
+            Q->>M: explain(facts: SupportFacts) : String
             M-->>Q: Proposed wording or failure
         end
-        Q->>A: authorize(principal, ask, relation)
+        Q->>A: authorize(principal: Principal,<br/>action: Action, relation: Relation) : Boolean<br/>action = ask
         A-->>Q: Current access
         break Authorization lost
             Q-->>H: Withhold answer
         end
-        Q->>T: getOrderSnapshot(scope)
+        Q->>T: getOrderSnapshot(scope: SupportScope)<br/>: SupportSnapshot
         T-->>Q: Latest revision and freshness or unavailable
-        Q->>W: recordCall(recheck metadata)
+        Q->>W: recordCall(call: ToolCall) : AuditResultTBD<br/>call = recheck metadata
         break Recheck failed or access lost
             Q-->>H: Unavailable or denied, no stale answer
         end
@@ -265,9 +265,9 @@ sequenceDiagram
     box rgb(255,237,213) Tracking
         participant S as OrderSnapshotReader
     end
-    Q->>T: getOrderSnapshot(scope)
+    Q->>T: getOrderSnapshot(scope: SupportScope)<br/>: SupportSnapshot
     Note over T,S: Short read for the bound order and observation time
-    T->>S: readSnapshot(principal, orderId, asOf)
+    T->>S: readSnapshot(principal: Principal,<br/>orderId: Int64, asOf: Instant)<br/>: OrderSnapshot?
     S-->>T: Authorized view, access lost or unavailable
     alt Current permitted view
         T-->>Q: Verified facts without exact GPS or unrelated deliveries
@@ -305,11 +305,11 @@ sequenceDiagram
         participant D as DelayEvidenceReader
         participant R as DelayRules
     end
-    Q->>T: getDelayAssessment(scope, snapshot)
-    T->>D: readAt(orderId, revision, asOf)
+    Q->>T: getDelayAssessment(scope: SupportScope,<br/>snapshot: SupportSnapshot) : DelayAssessment?
+    T->>D: readAt(orderId: Int64, revision: Int64,<br/>asOf: Instant) : DelayEvidence?
     D-->>T: Matching evidence or unavailable
     alt Matching observation
-        T->>R: assessDelay(snapshot, evidence, asOf)
+        T->>R: assessDelay(snapshot: SupportSnapshot,<br/>evidence: DelayEvidence, asOf: Instant)<br/>: DelayAssessment
         R-->>T: Stage, measured changes and supported contributors
         alt First ETA exists
             T-->>Q: Compare forecast or actual delivery with first ETA
@@ -317,7 +317,7 @@ sequenceDiagram
             T-->>Q: Current stage and measured wait only
         end
     else No comparable evidence
-        T-->>Q: Omit disputed causes, keep verified order facts
+        T-->>Q: No assessment, keep verified order facts
     end
     Note over Q,R: Read only. No operational assessment write.
 ```
@@ -356,22 +356,22 @@ sequenceDiagram
         participant R as DelayRules
         participant W as DelayAssessmentUnitOfWork
     end
-    J->>C: run(claim)
-    C->>D: readAt(orderId, revision, asOf)
+    J->>C: run(claim: JobClaim) : JobOutcome
+    C->>D: readAt(orderId: Int64, revision: Int64,<br/>asOf: Instant) : DelayEvidence?
     D-->>C: Evidence for the current observation or unavailable
     break No verifiable observation
         C-->>J: Retry without replacing prior assessment
     end
-    C->>R: assessDelay(snapshot, evidence, asOf)
+    C->>R: assessDelay(snapshot: SupportSnapshot,<br/>evidence: DelayEvidence, asOf: Instant)<br/>: DelayAssessment
     R-->>C: Evidence-based assessment
-    C->>W: begin()
-    C->>W: saveAssessmentIfCurrent(assessment)
-    W-->>C: Staged or superseded by newer facts
+    C->>W: begin() : None
+    C->>W: saveAssessmentIfCurrent(assessment: DelayAssessment)<br/>: Boolean
+    W-->>C: True if staged, false if superseded
     alt Current claim
         Note over C,W: Commit completion and any current assessment together
         C-->>J: Saved or stale result discarded
     else Lost claim
-        C->>W: rollback()
+        C->>W: rollback() : None
         C-->>J: No result published
     end
 ```

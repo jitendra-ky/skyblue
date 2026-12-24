@@ -84,31 +84,31 @@ sequenceDiagram
         participant Y as OfferAcceptanceUnitOfWork<br/>202
     end
     par Order 201 request
-        H->>A: handle(principal, command201)
-        A->>X: begin()
+        H->>A: handle(principal: Principal,<br/>command: AcceptOfferCommand)<br/>: AssignmentReceipt<br/>command = command201
+        A->>X: begin() : None
     and Order 202 request
-        H->>B: handle(principal, command202)
-        B->>Y: begin()
+        H->>B: handle(principal: Principal,<br/>command: AcceptOfferCommand)<br/>: AssignmentReceipt<br/>command = command202
+        B->>Y: begin() : None
     end
     Note over A,Y: One possible lock order. The winner is not predetermined.
-    A->>X: lockScope(command201)
+    A->>X: lockScope(command: AcceptOfferCommand)<br/>: OfferFacts<br/>command = command201
     X-->>A: Sam and both affected orders locked
-    B->>Y: lockScope(command202)
+    B->>Y: lockScope(command: AcceptOfferCommand)<br/>: OfferFacts<br/>command = command202
     Note over B,Y: Wait for the rider lock
     Note over A,X: Recipient and eligibility checks pass
-    A->>X: acceptIfLive(facts, grant)
+    A->>X: acceptIfLive(facts: OfferFacts,<br/>grant: OfferGrant) : AcceptanceOutcome
     X-->>A: Last slot and withdrawal for order 202 staged
     alt First transaction commits with required jobs
-        A->>X: commit()
+        A->>X: commit() : None
         A-->>H: Receipt for order 201
         Y-->>B: Offer for order 202 withdrawn
-        B->>Y: rollback()
+        B->>Y: rollback() : None
         B-->>H: 409 after recipient check
     else First transaction fails
-        A->>X: rollback()
+        A->>X: rollback() : None
         A-->>H: No committed assignment
         Y-->>B: Reloaded facts and available slot
-        B->>Y: now()
+        B->>Y: now() : Instant
         Y-->>B: Time after waiting
         Note over B,Y: Resume normal acceptance checks, including expiry
     end
@@ -127,7 +127,7 @@ Follow the individual steps from [readiness](modules/orders.md#change-status) th
 
 ## Job registry
 
-Job kinds map to `<Kind>JobHandler.run(claim)`. Keys identify equivalent pending work within a queue. For example, `fresh/101/32/240/15` checks order 101, offer 32, position revision 240 at age 15 seconds.
+Job kinds map to `<Kind>JobHandler.run(claim: JobClaim) : JobOutcome`. See the [signature key](README.md#method-signatures) and [open return types](README.md#signature-types-to-confirm). Keys identify equivalent pending work within a queue. For example, `fresh/101/32/240/15` checks order 101, offer 32, position revision 240 at age 15 seconds.
 
 <details>
 <summary>All 11 jobs, keys and guards</summary>
@@ -184,22 +184,22 @@ sequenceDiagram
         participant F as FindRiderJobHandler
         participant W as DispatchSearchUnitOfWork
     end
-    J->>J: runOnce(queue)
-    J->>Q: claimDue(queue, now)
+    J->>J: runOnce(queue: QueueName) : None
+    J->>Q: claimDue(queue: QueueName, now: Instant)<br/>: JobClaim[]
     Note over Q: Claim transaction records token and lease, then commits
     Q-->>J: Claimed jobs or empty batch
     loop Each claim, using FindRider as the example
-        J->>F: run(claim)
-        F->>W: begin()
+        J->>F: run(claim: JobClaim) : JobOutcome
+        F->>W: begin() : None
         Note over F,W: Verify live token before business locks and writes
         Note over F,W: Stage offer or retry and any successor jobs
-        Note over Q,W: JobQueue.finish(work, claim) checks the lease in this transaction
+        Note over Q,W: JobQueue.finish(work: UnitOfWork, claim: JobClaim) : ClaimCheckTBD<br/>Check the lease in this transaction
         alt Live token and lease
-            F->>W: commit()
+            F->>W: commit() : None
             W-->>F: Effects, successors and DONE committed
             F-->>J: Completed
         else Failed guard or write
-            F->>W: rollback()
+            F->>W: rollback() : None
             F-->>J: No partial effects
         end
     end
@@ -230,8 +230,8 @@ sequenceDiagram
     box rgb(219,234,254) Jobs
         participant Q as JobQueue
     end
-    J->>J: recoverExpired(now)
-    J->>Q: reconcile(now)
+    J->>J: recoverExpired(now: Instant) : None
+    J->>Q: reconcile(now: Instant) : None
     loop Each missing job or abandoned claim
         Note over Q: Recheck durable facts in a recovery transaction
         alt Valid pending successor

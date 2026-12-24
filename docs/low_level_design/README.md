@@ -22,24 +22,52 @@ Each guide has one class diagram and a sequence diagram for each workflow. All s
 
 **Blue** internal class or local interface · **Green** public interface · **Orange** external dependency · **Grey** infrastructure implementation
 
-Class namespaces and sequence boxes identify owners. For example, `Authorizer` is green in Identity and orange in Orders. Infrastructure stays grey. Module class diagrams abbreviate method parameters. The [complete diagram](class_diagram.mmd) shows each type once in its owner's color with full parameter lists. Zoom in on dense diagrams to follow individual arrows.
+Class namespaces and sequence boxes identify owners. For example, `Authorizer` is green in Identity and orange in Orders. Infrastructure stays grey. The [complete diagram](class_diagram.mmd) shows each class and interface once in its owner's color. Use the same [method signatures](#method-signatures) to follow a call across diagrams. Zoom in on the larger class diagrams to read individual methods.
 
 | Class notation | Meaning | Example |
 | --- | --- | --- |
 | `-->` Association | Holds a collaborator, even if only for this attempt | `PlaceOrderHandler` retains the injected `OrderUnitOfWork`. |
-| `..>` Dependency | Uses a collaborator for a call | `JobQueue.finish(work, claim)` uses the supplied `UnitOfWork`. |
+| `..>` Dependency | Uses a collaborator for a call | `JobQueue.finish` uses the supplied `UnitOfWork`. |
 | `--\|>` Generalization | Inherits a contract | `OrderUnitOfWork` extends `UnitOfWork`. |
 | `..\|>` Realization | Implements an interface | `SqlOrderUnitOfWork` implements `OrderUnitOfWork`. |
 
 No shared or exclusively owned parts are specified, so the diagrams use neither aggregation nor composition. A namespace records responsibility for a type. It says nothing about the lifetime of its instances.
 
-**Sequence diagrams.** Solid arrows call operations, open arrowheads send stream events and dashed arrows return results. Expand a sequence in any guide to see its participants. Notes describe effects where the interfaces omit a storage method. A scheduled job becomes available only after commit. Each worker sequence starts with a claimed job and uses the [same claim and completion checks](transactions.md#worker-recovery). A nested effect shares the [initiator's transaction](transactions.md#shared-transaction).
+### Method signatures
+
+Read `enabledActor(id: Int64) : Actor?` as “look up an actor by numeric ID and return the enabled actor if present.” Mermaid adds the colon before the return type in a class diagram. The sequence diagrams show it explicitly.
+
+| Notation | Meaning |
+| --- | --- |
+| `name: Type` | One named input. Only operations without inputs use `()`, such as `now() : Instant`. |
+| `None` | No value is returned. For example, `commit() : None` can still fail. |
+| `T?` · `T[]` | `T?` allows an absent value. `T[]` holds zero or more values. An empty collection is a successful read. |
+| `Int64` · `Instant` | Internal IDs and revisions use 64-bit integers. Instants are timezone-aware. The [HTTP examples](contracts.md#route-map) show wire formats. |
+| `UnitOfWork` | The caller's [transaction context](transactions.md#shared-transaction). Each module still uses its own persistence interface. |
+
+Names such as `OrderFacts`, `Quote` and `JobOutcome` describe the information in the existing workflows. They introduce no new classes. A return type describes the normal result. A missing record and a failed read remain distinct. The labels leave internal error handling and concrete data representations open. The [HTTP error contract](contracts.md#errors) still applies.
+
+**Sequence diagrams.** Solid arrows show typed calls. A line such as `target = READY` identifies the value used in that example. Open arrowheads send stream events. Dashed arrows show results, failures or completion of a `None` operation. Expand a sequence in any guide to see its participants. Notes describe effects where the interfaces omit a storage method.
+
+A scheduled job becomes available only after commit. Each worker sequence starts with a claimed job and uses the [same claim and completion checks](transactions.md#worker-recovery). A nested effect shares the [initiator's transaction](transactions.md#shared-transaction).
+
+### Signature types to confirm
+
+A `TBD` suffix marks a placeholder for an unresolved return type wherever the operation appears.
+
+| Operation | Unresolved result | Decision needed |
+| --- | --- | --- |
+| [`SubscriptionHub.subscribe`](modules/tracking.md#follow-an-order) | `SubscriptionResultTBD` | Does registration return a subscription handle or just complete before catch-up? |
+| [`ToolAuditWriter.recordCall`](modules/support.md#answer-a-question) | `AuditResultTBD` | Does the caller receive an audit result or only learn about failures? |
+| [`JobQueue.finish`](transactions.md#worker-recovery) | `ClaimCheckTBD` | Is a failed lease check reported by a return value or an error? Either way the attempt must roll back. |
+
+The [stream reader](modules/tracking.md#publish-changes-and-close-the-stream) receives scopes and cursors in batches. The pairing of scopes to cursors needs confirmation. The [operations job](modules/support.md#classify-for-operations) needs a snapshot and matching evidence, but the source of its snapshot is unspecified.
 
 ### UML details to confirm
 
 - **Handler lifetimes.** Startup registers HTTP and job entry points. The diagrams show invocation dependencies. Confirm whether `HttpRoutes` or `JobRunner` actually keeps handler instances between calls. A stored instance would warrant an association. The [per-attempt binding](#dependency-injection) still applies.
 - **Dispatch writes.** `OfferEffects` receives the caller's work, but the existing persistence contracts do not name the adapter for closing an offer or releasing an assignment. The [Dispatch sequences](modules/dispatch.md#close-an-offer-or-release-a-slot) show the required effects without assigning them to a repository.
-- **Worker completion.** `JobQueue.finish(work, claim)` must run inside the job's write transaction. The current contracts leave its call site unspecified. The [completion sequence](transactions.md#worker-recovery) marks that constraint without adding a queue dependency to each handler.
+- **Worker completion.** `JobQueue.finish` must run inside the job's write transaction. The current contracts leave its call site unspecified. The [completion sequence](transactions.md#worker-recovery) marks that constraint without adding a queue dependency to each handler.
 - **Read access.** `Authorizer` takes a trusted relationship. The read, stream and support handlers need that fact before returning data or invoking the model. The current signatures do not specify how the initial relationship is loaded.
 
 ## Module interactions
@@ -105,7 +133,7 @@ flowchart TD
 
 ## Dependency injection
 
-- **Startup.** `bootstrap.py` supplies dependencies through constructors. In the API it connects routes to handlers and verification adapters. Handlers receive verified inputs, so a module test can bypass HTTP and token or signature verification. In the worker it registers each job handler's `run(claim)`. Business modules never look up services or construct database, network or model clients.
+- **Startup.** `bootstrap.py` supplies dependencies through constructors. In the API it connects routes to handlers and verification adapters. Handlers receive verified inputs, so a module test can bypass HTTP and token or signature verification. In the worker it registers each job handler's `run` method. Business modules never look up services or construct database, network or model clients.
 - **Per attempt.** Bind persistence adapters and any effects that use them to the caller's transaction. Create a fresh set of adapters on retry. Keep stateless rules reusable. Keep live subscriptions in the API process.
 - **Time.** Pass `now` or `asOf` into decisions. Supply a controllable time source at the edge for reads and timers. Binding writes still use [database time after locking](transactions.md#lock-order). Tests supply those instants through the fake work or reader.
 - **In a module test.** Construct the real handler with its own concrete rules and effects. Substitute only the interfaces it uses. Use a stub to supply facts, a recording double to capture calls, and a fake unit of work to stage changes and jobs until commit. No running API, worker, database or model is required.
