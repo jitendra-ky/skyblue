@@ -4,6 +4,7 @@ from tomato.adapters.postgres.identity import SqlIdentityRepository
 from tomato.adapters.postgres.job_queue import SqlJobQueue
 from tomato.adapters.postgres.orders import SqlOrderUnitOfWork
 from tomato.adapters.postgres.payments import SqlPaymentUnitOfWork
+from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
 from tomato.adapters.postgres.unit_of_work import transact
 from tomato.http.auth import JwtAuth
 from tomato.identity.handlers import CreateEvalActorsHandler
@@ -14,6 +15,8 @@ from tomato.orders.job_handlers import CheckPaymentJobHandler, CheckRestaurantJo
 from tomato.orders.rules import OrderRules, PricingRules
 from tomato.payments.handlers import PaymentEffects, ReceivePaymentHandler
 from tomato.payments.rules import PaymentRules
+from tomato.riders.handlers import CheckPresenceJobHandler, ReportPositionHandler
+from tomato.riders.rules import RiderRules
 from tomato.runner.runner import JobRunner
 
 
@@ -53,3 +56,7 @@ class Handlers:
             CheckPayment=CheckPaymentJobHandler(orders, effects),
             CheckRestaurant=CheckRestaurantJobHandler(orders, effects),
         )
+        riders = SqlRiderUnitOfWork(tx)
+        availability = RiderRules()
+        self.report = ReportPositionHandler(riders, availability, None, self.access)
+        self.jobs["CheckPresence"] = CheckPresenceJobHandler(riders, availability, None)

@@ -1,0 +1,89 @@
+from datetime import timedelta
+from typing import Protocol
+
+from tomato.dispatch.contracts import OfferCloser
+from tomato.identity.contracts import Authorizer
+from tomato.shared.scheduling import track_position
+from tomato.shared.unit_of_work import UnitOfWork
+
+from .rules import RiderRules
+
+
+class RiderUnitOfWork(UnitOfWork, Protocol):
+    async def lock_rider(self, rid): ...
+    async def save_position(self, rid, sample): ...
+    async def affected(self, rid): ...
+    async def change(self, order_id, event, at, actor=None, facts=None): ...
+    async def flag_offline(self, rid, at): ...
+
+
+class ReportPositionHandler:
+    def __init__(
+        self, work: RiderUnitOfWork, rules: RiderRules, closer: OfferCloser, access: Authorizer
+    ):
+        self.work = work
+        self.rules = rules
+        self.closer = closer
+        self.access = access
+
+    async def handle(self, principal, rider_id, ping):
+        self.access.require(principal, "report", dict(rider_id=rider_id))
+        rider, previous = await self.work.lock_rider(rider_id)
+        now = await self.work.now()
+        sample = self.rules.accept_sample(previous, ping, now)
+        if not sample:
+            return {"accepted": False, "revision": previous["revision"] if previous else 0}
+        improved = await self.work.save_position(rider_id, sample)
+        offers, active = await self.work.affected(rider_id)
+        for offer in offers:
+            if offer["online_epoch"] != sample["online_epoch"] or not offer["in_range"]:
+                await self.closer.close_offer(self.work, offer["id"], "LOST_ELIGIBILITY")
+        for a in active:
+            await self.work.change(
+                a["order_id"],
+                "POSITION",
+                now,
+                principal.id,
+                {"position_revision": sample["revision"]},
+            )
+            track_position(self.work, a["order_id"], a["offer_id"], sample)
+        self.work.schedule(
+            "CheckPresence",
+            rider_id,
+            now + timedelta(seconds=60),
+            position_revision=sample["revision"],
+            epoch=sample["online_epoch"],
+        )
+        if self.rules.has_slot(rider) and (not self.rules.is_online(previous, now) or improved):
+            self.work.schedule("WakeNearby", rider_id)
+        return {"accepted": True, "revision": sample["revision"]}
+
+
+class CheckPresenceJobHandler:
+    def __init__(self, work: RiderUnitOfWork, rules: RiderRules, closer: OfferCloser):
+        self.work = work
+        self.rules = rules
+        self.closer = closer
+
+    async def run(self, claim):
+        rid, inputs = claim["rider_id"], claim["inputs"]
+        _, p = await self.work.lock_rider(rid)
+        if (
+            not p
+            or p["revision"] != inputs["position_revision"]
+            or p["online_epoch"] != inputs["epoch"]
+        ):
+            return
+        now = await self.work.now()
+        if self.rules.is_online(p, now):
+            self.work.schedule(
+                "CheckPresence", rid, p["received_at"] + timedelta(seconds=60), **inputs
+            )
+            return
+        offers, active = await self.work.affected(rid)
+        for offer in offers:
+            await self.closer.close_offer(self.work, offer["id"], "OFFLINE")
+        for a in active:
+            await self.work.change(
+                a["order_id"], "RIDER_OFFLINE", now, facts={"position_revision": p["revision"]}
+            )
