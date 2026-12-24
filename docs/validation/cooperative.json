@@ -1,0 +1,316 @@
+{
+  "scenario": "cooperative",
+  "riders": 100,
+  "apis": 3,
+  "workers": 2,
+  "elapsed_s": 35.013,
+  "misses": {
+    "P3.initial": 100,
+    "P1.offers": 248,
+    "P2.create": 0,
+    "P2.webhook": 0,
+    "P2.ACCEPTED": 0,
+    "P3.moving": 15,
+    "P2.READY": 73,
+    "P2.accept": 30,
+    "P2.PICKED_UP": 0,
+    "P2.DELIVERED": 0,
+    "P4": 0,
+    "P6": 0
+  },
+  "summary": {
+    "duplicate": 0,
+    "overload": 0,
+    "failed": 0,
+    "orders": 500,
+    "grants": 500,
+    "paid": 500,
+    "eta_count": 500,
+    "eta_error_s": 882.539949784
+  },
+  "requests": {
+    "eval.200": 100,
+    "ping.200": 760,
+    "P1.offers.200": 3400,
+    "P2.create.201": 500,
+    "P2.webhook.200": 500,
+    "P2.ACCEPTED.200": 500,
+    "P2.READY.200": 500,
+    "P2.accept.200": 500,
+    "P2.PICKED_UP.200": 500,
+    "P2.DELIVERED.200": 500
+  },
+  "measurements": {
+    "service.eval": {
+      "p50": 406.17,
+      "p95": 784.76,
+      "p99": 878.38,
+      "max": 879.2,
+      "n": 100
+    },
+    "eval": {
+      "p50": 502.52,
+      "p95": 902.69,
+      "p99": 933.83,
+      "max": 934.86,
+      "n": 100
+    },
+    "service.ping": {
+      "p50": 43.35,
+      "p95": 678.4,
+      "p99": 769.83,
+      "max": 1545.05,
+      "n": 760
+    },
+    "ping": {
+      "p50": 48.42,
+      "p95": 798.79,
+      "p99": 990.66,
+      "max": 1561.35,
+      "n": 760
+    },
+    "P3.initial": {
+      "p50": 770.94,
+      "p95": 993.08,
+      "p99": 996.79,
+      "max": 998.53,
+      "n": 100
+    },
+    "service.P1.offers": {
+      "p50": 14.7,
+      "p95": 313.3,
+      "p99": 636.74,
+      "max": 1482.58,
+      "n": 3400
+    },
+    "P1.offers": {
+      "p50": 18.01,
+      "p95": 328.05,
+      "p99": 655.2,
+      "max": 1492.78,
+      "n": 3400
+    },
+    "service.P2.create": {
+      "p50": 23.87,
+      "p95": 58.21,
+      "p99": 110.51,
+      "max": 207.34,
+      "n": 500
+    },
+    "P2.create": {
+      "p50": 26.97,
+      "p95": 70.06,
+      "p99": 119.89,
+      "max": 214.11,
+      "n": 500
+    },
+    "service.P2.webhook": {
+      "p50": 25.1,
+      "p95": 57.17,
+      "p99": 168.62,
+      "max": 325.9,
+      "n": 500
+    },
+    "P2.webhook": {
+      "p50": 27.51,
+      "p95": 65.06,
+      "p99": 186.52,
+      "max": 369.02,
+      "n": 500
+    },
+    "service.P2.ACCEPTED": {
+      "p50": 22.04,
+      "p95": 49.22,
+      "p99": 131.57,
+      "max": 235.81,
+      "n": 500
+    },
+    "P2.ACCEPTED": {
+      "p50": 24.04,
+      "p95": 54.41,
+      "p99": 140.3,
+      "max": 299.88,
+      "n": 500
+    },
+    "P3.moving": {
+      "p50": 36.61,
+      "p95": 380.57,
+      "p99": 748.62,
+      "max": 1562.41,
+      "n": 660
+    },
+    "service.P2.READY": {
+      "p50": 272.18,
+      "p95": 553.08,
+      "p99": 780.73,
+      "max": 1389.93,
+      "n": 500
+    },
+    "P2.READY": {
+      "p50": 318.04,
+      "p95": 655.28,
+      "p99": 905.44,
+      "max": 1451.25,
+      "n": 500
+    },
+    "client.ready_to_poll": {
+      "p50": 1051.0,
+      "p95": 1943.22,
+      "p99": 2135.77,
+      "max": 2368.0,
+      "n": 500
+    },
+    "service.P2.accept": {
+      "p50": 159.32,
+      "p95": 517.85,
+      "p99": 733.43,
+      "max": 1333.38,
+      "n": 500
+    },
+    "P2.accept": {
+      "p50": 171.24,
+      "p95": 529.46,
+      "p99": 737.98,
+      "max": 1425.48,
+      "n": 500
+    },
+    "client.ready_to_accept": {
+      "p50": 1257.49,
+      "p95": 2177.02,
+      "p99": 2399.81,
+      "max": 2550.34,
+      "n": 500
+    },
+    "service.P2.PICKED_UP": {
+      "p50": 34.03,
+      "p95": 96.82,
+      "p99": 123.07,
+      "max": 244.92,
+      "n": 500
+    },
+    "P2.PICKED_UP": {
+      "p50": 37.9,
+      "p95": 104.43,
+      "p99": 131.88,
+      "max": 259.06,
+      "n": 500
+    },
+    "service.P2.DELIVERED": {
+      "p50": 37.74,
+      "p95": 95.95,
+      "p99": 157.11,
+      "max": 294.16,
+      "n": 500
+    },
+    "P2.DELIVERED": {
+      "p50": 40.42,
+      "p95": 103.23,
+      "p99": 174.97,
+      "max": 307.11,
+      "n": 500
+    },
+    "drain_ms": {
+      "p50": 2.45,
+      "p95": 2.45,
+      "p99": 2.45,
+      "max": 2.45,
+      "n": 1
+    },
+    "P4": {
+      "p50": 778.18,
+      "p95": 1505.5,
+      "p99": 1731.66,
+      "max": 1916.38,
+      "n": 500
+    },
+    "P6": {
+      "p50": 978.78,
+      "p95": 1772.84,
+      "p99": 1953.72,
+      "max": 2134.58,
+      "n": 500
+    },
+    "supply.offer_ms": {
+      "p50": 290.17,
+      "p95": 522.75,
+      "p99": 568.87,
+      "max": 802.87,
+      "n": 500
+    },
+    "supply.assignment_ms": {
+      "p50": 901.7,
+      "p95": 1678.49,
+      "p99": 1893.11,
+      "max": 2069.21,
+      "n": 500
+    }
+  },
+  "checkpoints": [
+    {
+      "orders": 100,
+      "active": 100,
+      "delivered": 0,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 1.129
+    },
+    {
+      "orders": 200,
+      "active": 100,
+      "delivered": 100,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 1.74
+    },
+    {
+      "orders": 300,
+      "active": 100,
+      "delivered": 200,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 1.46
+    },
+    {
+      "orders": 400,
+      "active": 100,
+      "delivered": 300,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 1.852
+    },
+    {
+      "orders": 500,
+      "active": 100,
+      "delivered": 400,
+      "waiting": 0,
+      "stranded": 0,
+      "shortage": 0,
+      "oldest_s": 0.0,
+      "elapsed_s": 1.08
+    }
+  ],
+  "errors": [],
+  "resources": {
+    "peak_load": 1,
+    "max_active": 95,
+    "max_backlog": 125,
+    "max_lag_s": 2.42092,
+    "max_lock_waiters": 1,
+    "max_drift": 0,
+    "max_failed": 0,
+    "min_online": 100,
+    "peak_rss_mib": 444.9,
+    "end_rss_mib": 429.4,
+    "avg_rss_mib": 441.81,
+    "end_cpu_s": 142.02,
+    "samples": 34
+  }
+}

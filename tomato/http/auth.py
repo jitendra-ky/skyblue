@@ -6,13 +6,13 @@ import jwt
 
 from tomato.config import Settings
 from tomato.identity.contracts import Principal
-from tomato.identity.handlers import IdentityRepository
+from tomato.identity.handlers import ActorReader
 from tomato.shared.exceptions import Refusal
 from tomato.shared.types import Role
 
 
 class JwtAuth:
-    def __init__(self, settings: Settings, repository: IdentityRepository) -> None:
+    def __init__(self, settings: Settings, repository: ActorReader) -> None:
         self.settings = settings
         self.repo = repository
 

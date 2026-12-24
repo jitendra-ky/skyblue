@@ -7,11 +7,12 @@ from tomato.adapters.postgres.unit_of_work import Transaction
 from tomato.shared.exceptions import RetryTransaction
 from tomato.shared.types import Row
 
+from .spatial import within_radius
 from .unit_of_work import SqlUnitOfWork
 
-OFFER_FACTS = """
+OFFER_FACTS = f"""
 SELECT i.id,i.order_id,i.rider_id,i.state,i.expires_at,i.online_epoch,p.online_epoch epoch,
-       p.received_at,p.usable_at,p.revision,ST_DWithin(o.pickup,p.position,3000) in_range,
+       p.received_at,p.usable_at,p.revision,{within_radius("o.pickup", "p.position")} in_range,
        o.status,r.capacity,r.active_load,a.enabled,accepted.assigned_at,
        EXISTS(SELECT FROM assignments WHERE order_id=i.order_id AND ended_at IS NULL) assigned,
        clock_timestamp() observed
@@ -21,16 +22,18 @@ LEFT JOIN assignments accepted ON accepted.offer_id=i.id
 """
 
 
-class SqlDispatchRepository(SqlUnitOfWork):
-    def __init__(self, tx: Transaction, riders: SqlRiderUnitOfWork) -> None:
-        super().__init__(tx)
-        self.riders = riders
-
+class SqlInboxReader(SqlUnitOfWork):
     async def current_offers(self, rider_id: int) -> list[Row]:
         return await self.all(
             OFFER_FACTS + " WHERE i.rider_id=:rid AND i.state='OPEN' ORDER BY o.ready_at,i.id",
             rid=rider_id,
         )
+
+
+class SqlDispatchRepository(SqlUnitOfWork):
+    def __init__(self, tx: Transaction, riders: SqlRiderUnitOfWork) -> None:
+        super().__init__(tx)
+        self.riders = riders
 
     async def search(self, oid: int, locked: bool = False) -> Row | None:
         if locked:
@@ -47,9 +50,9 @@ class SqlDispatchRepository(SqlUnitOfWork):
 
     async def rank_nearby(self, oid: int) -> Row | None:
         return await self.one(
-            """SELECT r.id rider_id,r.active_load,r.capacity,p.received_at,
+            f"""SELECT r.id rider_id,r.active_load,r.capacity,p.received_at,
              p.online_epoch,p.online_epoch epoch,o.status,true in_range,a.enabled,statement_timestamp() observed
-          FROM orders o JOIN rider_positions p ON ST_DWithin(p.position,o.pickup,3000)
+          FROM orders o JOIN rider_positions p ON {within_radius("p.position", "o.pickup")}
           JOIN riders r ON p.rider_id=r.id JOIN actors a ON a.id=r.id
           WHERE o.id=:oid AND a.enabled AND r.active_load<r.capacity
           AND p.received_at>statement_timestamp()-interval '60 seconds'
@@ -60,7 +63,13 @@ class SqlDispatchRepository(SqlUnitOfWork):
         )
 
     async def lock_candidate(self, rid: int) -> None:
-        await self.riders.lock_rider(rid)
+        # Lock both records in dependency order. The separate ranking statement
+        # then sees any position committed while this statement was waiting.
+        await self.execute(
+            """WITH rider AS MATERIALIZED (SELECT id FROM riders WHERE id=:rid FOR UPDATE)
+            SELECT p.rider_id FROM rider_positions p JOIN rider r ON p.rider_id=r.id FOR UPDATE OF p""",
+            rid=rid,
+        )
 
     async def issue(self, oid: int, candidate: Row) -> Row:
         row = await self.one(
@@ -104,10 +113,10 @@ class SqlDispatchRepository(SqlUnitOfWork):
         if not rider:
             return None, []
         rows = await self.all(
-            """WITH batch AS (
+            f"""WITH batch AS (
              SELECT o.id FROM orders o JOIN rider_positions p ON p.rider_id=:rid
              WHERE o.status='READY' AND o.next_search_at>statement_timestamp()
-             AND ST_DWithin(p.position,o.pickup,3000)
+             AND {within_radius("p.position", "o.pickup")}
              ORDER BY o.ready_at,o.id LIMIT 32),
           locked AS MATERIALIZED (SELECT id FROM orders WHERE id IN (SELECT id FROM batch) ORDER BY id FOR UPDATE)
           UPDATE orders o SET next_search_at=statement_timestamp() FROM locked b

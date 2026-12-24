@@ -144,6 +144,14 @@ class SqlTrackingUnitOfWork(SqlUnitOfWork):
         if not row:
             return False
         eta, pickup = estimate or (None, None)
+        # A replay of the same evidence must not silently advance estimated_at.
+        if (
+            f["assignment_offer_id"] == f["offer_id"]
+            and f["position_revision"] == f["gps_revision"]
+            and eta == f["current_eta"]
+            and reason == f["unavailable_reason"]
+        ):
+            return True
         changed = await self.one(
             """WITH tick AS MATERIALIZED (SELECT clock_timestamp() ts)
             INSERT INTO tracking(order_id,assignment_offer_id,position_revision,first_eta,current_eta,

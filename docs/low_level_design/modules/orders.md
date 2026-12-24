@@ -606,7 +606,7 @@ A customer may cancel while placed. A restaurant can decline a paid order or can
 
 #### Deadlines
 
-`pendingDeadline` selects the unpaid cutoff, restaurant cutoff or no deadline. `dueReason` compares that cutoff with service time. The [commit crossing the cutoff](../../README.md#unresolved-conflicts) remains open. [Payments](payments.md#apply-a-payment) calls the same effect through `OrderExpiry`.
+`pendingDeadline` selects the unpaid cutoff, restaurant cutoff or no deadline. `dueReason` compares that cutoff with service time. Use [guarded write time](../../README.md#implementation-decisions), with expiry winning at equality. [Payments](payments.md#apply-a-payment) calls the same effect through `OrderExpiry`.
 
 <details>
 <summary>Sequence · Check unpaid expiry at ten minutes</summary>

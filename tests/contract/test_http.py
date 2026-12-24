@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
 from tomato.adapters.postgres.database import Database
 from tomato.api import create_app
@@ -92,6 +93,12 @@ async def test_contract(client: AsyncClient, app: Application, settings: Setting
     assert (
         await client.post(path + "/offers/" + offer["offer_id"] + "/accept", headers=bearer(rider))
     ).status_code == 200
+    receipt = (await client.get(order, headers=bearer(kitchen))).json()
+    assert receipt["status"] == "READY" and "position" not in receipt and "dropoff" not in receipt
+    assert (await client.get(order, headers=bearer(rider))).json()["pickup"] == {
+        "lat": 12,
+        "lng": 77,
+    }
     await transition(rider, "PICKED_UP")
     support = await client.post(
         "/api/support/ask", json={"order_id": oid, "question": "Where is it?"}, headers=customer
@@ -99,6 +106,9 @@ async def test_contract(client: AsyncClient, app: Application, settings: Setting
     assert support.json()["status"] == "PICKED_UP"
     assert (await client.get(order, headers=customer)).json()["status"] == "PICKED_UP"
     await transition(rider, "DELIVERED")
+    assert (await client.get(order, headers=bearer(rider))).status_code == 404
+    terminal = (await client.get(order, headers=customer)).json()
+    assert terminal["position"] is None and terminal["eta"] is None
     stream = await client.get(order + "/track", headers=customer)
     assert stream.headers["content-type"].startswith("text/event-stream")
     assert stream.text.count("event: order") == 1 and '"status":"DELIVERED"' in stream.text
@@ -126,3 +136,18 @@ async def test_rejections(
         r = await client.post("/api/orders", json=data, headers=headers)
         assert r.status_code == status, r.text
         assert set(r.json()["error"]) == {"code", "message", "request_id"}
+
+
+async def test_empty_inbox_checks_actor_on_every_poll(
+    client: AsyncClient, db: Database, profiles: Row
+) -> None:
+    rider, other = profiles["riders"]
+    path = f"/api/riders/{rider['id']}/offers"
+    assert (await client.get(path, headers=bearer(rider))).json() == {"offers": []}
+    assert (await client.get(path, headers=bearer(other))).status_code == 404
+    assert (await client.get(path, headers=bearer(profiles["customers"][0]))).status_code == 403
+    async with db.sessions.begin() as s:
+        await s.execute(
+            text("UPDATE actors SET enabled=false WHERE id=:id"), {"id": int(rider["id"])}
+        )
+    assert (await client.get(path, headers=bearer(rider))).status_code == 401

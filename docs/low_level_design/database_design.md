@@ -565,7 +565,7 @@ A `RUNNING` job requires both a claim token and lease expiry. `PENDING`, `DONE` 
 
 Store `geography(Point,4326)` in longitude, latitude order. `received_at` controls [presence](contracts.md#rider-location). `usable_at` controls [customer freshness](contracts.md#tracking-stream). A new online period invalidates offers from before the gap. A new position revision invalidates older calculations.
 
-Use the GiST index and `ST_DWithin` in metres, apply eligibility filters before limiting, then order by `ST_Distance` and rider ID. This avoids scanning ping history.
+Use the GiST index and `ST_DWithin` with a 1 mm candidate margin to avoid rounding at the boundary. Apply the inclusive `ST_Distance <= 3000` metre cutoff and other eligibility filters before limiting, then order by `ST_Distance` and rider ID. This avoids scanning ping history.
 
 ## Assignment safety
 
@@ -592,6 +592,7 @@ The `assignment_load` trigger maintains the counter within the same transaction.
 | Order lists | `customer_orders` by customer then newest placement, `restaurant_orders` by restaurant, status and placement |
 | Timers and search | `awaiting_payment_or_acceptance` by placement for placed orders, `ready_to_search` by next search, readiness and ID for ready orders |
 | Payment history and follow-up | `receipts_by_order` by order and decision time, `open_reviews` by opening time for unresolved cases |
+| Job reconciliation | `job_history` by queue, work key and state, including completed timer versions |
 | Offers | `rider_inbox` by rider and expiry and `overdue_offers` by expiry, both for open offers. `tried_riders` by order, rider and newest issuance |
 | Active deliveries | `active_rider_orders` by rider and order for assignments without an end time |
 | Support evidence | `order_timeline` by order, revision and event ID, `tool_calls_by_order` by order and observation time |

@@ -15,14 +15,21 @@ from tomato.shared.types import PaymentOutcome, Row
 from tomato.tracking.handlers import cursor
 
 from .schemas import (
+    AssignmentReceipt,
     Basket,
     Change,
     ErrorResponse,
     Evaluation,
+    Inbox,
     Location,
+    LocationReceipt,
+    OrderDetails,
     OrderReceipt,
+    PaymentReceipt,
+    Profiles,
     PublicId,
     Question,
+    SupportAnswer,
 )
 from .webhook import WebhookVerifier
 
@@ -46,20 +53,25 @@ class HttpRoutes:
         secret = app.settings.webhook_secret
         self.verifier = WebhookVerifier(secret.get_secret_value() if secret else None)
 
-    async def authenticate(
+    async def credential(
         self,
         request: Request,
         token: Annotated[
             HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
         ],
-    ) -> Principal:
+    ) -> str:
         if not token or len(request.headers.getlist("authorization")) != 1:
             raise Refusal(401, "INVALID_TOKEN")
-        return await self.app.call(lambda h: h.auth.authenticate(token.credentials))
+        return token.credentials
 
     def register(self, api: FastAPI) -> None:
         app = self.app
-        Actor = Annotated[Principal, Depends(self.authenticate)]
+        Token = Annotated[str, Depends(self.credential)]
+
+        async def authenticate(token: Token) -> Principal:
+            return await app.call(lambda h: h.auth.authenticate(token))
+
+        Actor = Annotated[Principal, Depends(authenticate)]
         routes = APIRouter(
             prefix="/api",
             responses={
@@ -74,7 +86,7 @@ class HttpRoutes:
             responses={200: {"model": OrderReceipt}},
         )
         async def checkout(
-            actor: Actor,
+            token: Token,
             body: Basket,
             response: Response,
             request: Request,
@@ -82,36 +94,42 @@ class HttpRoutes:
         ) -> Row:
             if not key or len(request.headers.getlist("idempotency-key")) != 1:
                 raise Refusal(400, "INVALID_KEY")
-            code, result = await app.call(
-                lambda h: h.place.handle(actor, body.model_dump() | {"key": key})
+            code, result = await app.authorized(
+                token, lambda h, actor: h.place.handle(actor, body.model_dump() | {"key": key})
             )
             response.status_code = code
             return result
 
         @routes.post("/orders/{id}/status", response_model=OrderReceipt)
-        async def change_status(actor: Actor, id: PublicId, body: Change) -> Row:
-            result = await app.call(lambda h: h.status.handle(actor, id, body.status, body.reason))
+        async def change_status(token: Token, id: PublicId, body: Change) -> Row:
+            result = await app.authorized(
+                token, lambda h, actor: h.status.handle(actor, id, body.status, body.reason)
+            )
             if isinstance(result, Refusal):
                 raise result
             return result
 
-        @routes.get("/orders/{id}")
+        @routes.get("/orders/{id}", response_model=OrderDetails, response_model_exclude_unset=True)
         async def read_order(actor: Actor, id: PublicId) -> Row:
             return await app.get.handle(actor, id)
 
-        @routes.post("/riders/{id}/location")
-        async def location(actor: Actor, id: PublicId, body: Location) -> Row:
-            return await app.call(lambda h: h.report.handle(actor, id, body.model_dump()))
+        @routes.post("/riders/{id}/location", response_model=LocationReceipt)
+        async def location(token: Token, id: PublicId, body: Location) -> Row:
+            return await app.authorized(
+                token, lambda h, actor: h.report.handle(actor, id, body.model_dump())
+            )
 
-        @routes.get("/riders/{id}/offers")
-        async def inbox(actor: Actor, id: PublicId) -> Row:
-            return await app.call(lambda h: h.offers.handle(actor, id))
+        @routes.get("/riders/{id}/offers", response_model=Inbox)
+        async def inbox(token: Token, id: PublicId) -> Row:
+            return await app.inbox(token, id)
 
-        @routes.post("/riders/{id}/offers/{offerId}/accept")
-        async def accept(actor: Actor, id: PublicId, offerId: PublicId, request: Request) -> Row:
+        @routes.post("/riders/{id}/offers/{offerId}/accept", response_model=AssignmentReceipt)
+        async def accept(token: Token, id: PublicId, offerId: PublicId, request: Request) -> Row:
             if await request.body() not in (b"", b"{}"):
                 raise Refusal(422, "UNEXPECTED_BODY")
-            result = await app.call(lambda h: h.accept.handle(actor, id, offerId))
+            result = await app.authorized(
+                token, lambda h, actor: h.accept.handle(actor, id, offerId)
+            )
             if isinstance(result, Refusal):
                 raise result
             return result
@@ -131,7 +149,8 @@ class HttpRoutes:
 
         @routes.post(
             "/payments/webhook",
-            responses={202: {"description": "Review opened"}},
+            response_model=PaymentReceipt,
+            responses={202: {"description": "Review opened", "model": PaymentReceipt}},
             openapi_extra={
                 "requestBody": {
                     "required": True,
@@ -168,13 +187,13 @@ class HttpRoutes:
             response.status_code = 200 if result == PaymentOutcome.APPLIED else 202
             return {"outcome": result}
 
-        @routes.post("/support/ask")
+        @routes.post("/support/ask", response_model=SupportAnswer)
         async def support(actor: Actor, body: Question) -> Row:
             return await app.ask.handle(actor, body.order_id, body.question)
 
         if app.settings.eval_enabled:
 
-            @routes.post("/eval/actors")
+            @routes.post("/eval/actors", response_model=Profiles)
             async def provision(body: Evaluation) -> Row:
                 return await app.call(lambda h: h.eval.handle(body.model_dump()))
 

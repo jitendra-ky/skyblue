@@ -1,6 +1,6 @@
 # Tomato Live
 
-The project is in design. SQL migrations and executable tests will follow during implementation.
+See the [local setup](../README.md), [implementation record](implementation_guide.md#implementation-record) and [system validation](validation.md) for the running backend.
 
 ## Reading order
 
@@ -19,13 +19,10 @@ The project is in design. SQL migrations and executable tests will follow during
 | Database | [Full ER diagram](low_level_design/database_design.md) · [16 tables](low_level_design/database_design.md#table-guide) · [Column reference](low_level_design/database_design.md#columns-and-keys) · [Indexes](low_level_design/database_design.md#indexes) |
 | Acceptance tests | [Database scenarios](requirements/acceptance.md#database-scenarios) · [Correctness](requirements/acceptance.md#correctness) · [Load and recovery](requirements/acceptance.md#acceptance-runs) |
 
-## Unresolved conflicts
+## Implementation decisions
 
-- **Restaurant deadline.** A guarded write happens before expiry but commits after it. The earlier lifecycle description requires timely commit. The [transaction design](low_level_design/transactions.md#lock-order) checks the write time. Which instant decides acceptance?
-- **Slow stream.** Must a connected customer receive every intermediate status, or may the [stream buffer](low_level_design/contracts.md#tracking-stream) send only the latest view? Terminal cleanup is required either way.
-
-## Details to confirm
-
-- **Evaluator** — Menu, currency, amount and ID formats, proposed payloads and response codes, including duplicate webhooks. Does `near` seed an online rider? Confirm optional ping metadata, clock skew and backlog limits.
-- **Operations** — Admin provisioning, review and stalled-delivery owners, kitchen readiness targets and retention of receipts, reviews, traces and completed jobs.
-- **Deployment** — Hosting, stream behavior, database permissions and versions, backup and restore objectives.
+- PostgreSQL samples `clock_timestamp()` at the guarded write after locking. Expiry wins at equality, even when the request arrived earlier. A later commit does not undo a timely decision.
+- Each subscriber has space for one pending snapshot. A slow reader may miss intermediate revisions. Closure replaces any buffered update with cleared live fields, then closes the feed. Reconnection starts at the current authorized snapshot.
+- Evaluation uses decimal IDs, USD minor units and a deterministic menu. The first accepted ping establishes presence. The [local guide](../README.md) lists the environment switches and clock tolerances.
+- Support uses the LangChain Bedrock adapter, read-only tools and a server-verified response. An unavailable model leaves the grounded fallback available.
+- Operators create admins with the seed CLI. Preparation targets are optional. The backend retains receipts, reviews and job history. Hosting and operational retention policies are outside M1–M12.

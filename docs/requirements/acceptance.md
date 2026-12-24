@@ -2,7 +2,7 @@
 
 [Guide](../README.md) · [Order 101](#order-101) · [Boundary cases](#boundary-cases) · [Database scenarios](#database-scenarios) · [Correctness](#correctness) · [Load tests](#acceptance-runs) · [Recovery](#recovery)
 
-These are design examples and planned tests. No results have been measured. M1–M7 identify features, C1–C8 identify correctness tests and P1–P9 identify latency targets.
+The examples below specify acceptance criteria. See [measured results](../validation.md) for run conditions, failures and limits. M1–M7 identify features, C1–C8 identify correctness tests and P1–P9 identify latency targets.
 
 ## Order 101
 
@@ -103,7 +103,7 @@ One violation fails the run. Check every committed change, including intermediat
 | C7 | Stop a worker after claim. Drop an acknowledgement. Resume the stale worker. | Each ready order has an assignment, search, offer, retry or explicit exception. No stale writes. |
 | C8 | Pay one second before unpaid expiry. Replay the webhook and old timer. Race restaurant acceptance and expiry. | Only the current deadline can cancel. Paid expiry opens one review and ends tracking. |
 
-Repeat C3 and C4 **100 times each** with capacities 1 and 2 and multiple workers. Check just before, at and after each cutoff with a controlled clock. Track the [unresolved cases](../README.md#unresolved-conflicts) separately.
+Repeat C3 and C4 **100 times each** with capacities 1 and 2 and multiple workers. Check just before, at and after each cutoff with a controlled clock. Apply the [agreed boundary rules](../README.md#implementation-decisions).
 
 ### Authentication and replay
 
@@ -138,7 +138,7 @@ Repeat C3 and C4 **100 times each** with capacities 1 and 2 and multiple workers
 | Worker stops after readiness, claim or offer. | Reconcile each stranded order within 30 seconds of recovery. A late acceptance fails even during downtime. Roll back readiness if the original job cannot be saved. |
 | API restarts during a write or loses the response. | Read after success and retry the same operation. All acknowledged writes survive without duplicate effects. |
 | Authoritative data becomes unavailable. | Pause unsafe decisions, retain assignments and resume searches from current facts after recovery. |
-| Stream fails or the customer reads slowly. | Verify P8 on reconnect. Confirm terminal cleanup and record the [open buffering case](../README.md#unresolved-conflicts) separately. |
+| Stream fails or the customer reads slowly. | Verify P8 on reconnect. Confirm terminal cleanup and check the [latest-only buffer](../README.md#implementation-decisions). |
 | Model or delay tool times out. | Finish within 8 seconds with verified facts or an unavailable response. Continue core operations. |
 
 Before submission verify the [repository and deployment requirements](../problem_statement.md#required-contract), README, evaluation flags and live API docs. A short load test cannot establish monthly availability.

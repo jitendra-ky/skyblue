@@ -317,7 +317,7 @@ classDiagram
             +requestTools(question: String) ToolRequest[]
             +explain(facts: SupportFacts) String
         }
-        class OpenAIAdapter {
+        class BedrockAdapter {
             +requestTools(question: String) ToolRequest[]
             +explain(facts: SupportFacts) String
         }
@@ -453,7 +453,7 @@ classDiagram
     SupportTools --> OrderSnapshotReader
     SupportTools --> DelayEvidenceReader
     SupportTools --> DelayRules
-    OpenAIAdapter ..|> SupportModel
+    BedrockAdapter ..|> SupportModel
     SqlSupportRepository ..|> DelayEvidenceReader
     SqlSupportRepository ..|> ToolAuditWriter
     SqlSupportRepository ..|> DelayAssessmentUnitOfWork
@@ -552,7 +552,7 @@ classDiagram
     style SupportTools fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style DelayRules fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style SupportModel fill:#dbeafe,stroke:#2563eb,color:#102A4C
-    style OpenAIAdapter fill:#e5e7eb,stroke:#64748b,color:#222D3D
+    style BedrockAdapter fill:#e5e7eb,stroke:#64748b,color:#222D3D
     style DelayEvidenceReader fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style ToolAuditWriter fill:#dbeafe,stroke:#2563eb,color:#102A4C
     style DelayAssessmentUnitOfWork fill:#dbeafe,stroke:#2563eb,color:#102A4C

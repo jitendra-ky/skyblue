@@ -61,14 +61,20 @@ class JobRunner:
         return len(batch)
 
     async def serve(self) -> None:
+        # Bound each queue independently so a burst of assessment work leaves
+        # connections available for expiring invitations and new dispatches.
+        budgets = {"DISPATCH": 8, "DEADLINES": 6, "ETA": 4, "OPERATIONS": 2}
+
         async def poll(name: str | None) -> None:
             while True:
                 try:
                     if name is None:
                         await self.queue.reconcile()
-                    elif await self.run_once(name):
+                    elif await self.run_once(name, limit=budgets[name]):
                         continue
-                    await asyncio.sleep(5 if name is None else 0.15)
+                    await asyncio.sleep(
+                        5 if name is None else 0.075 if name == "DISPATCH" else 0.15
+                    )
                 except Exception as exc:
                     log.error(
                         "worker temporarily unavailable queue=%s error=%s", name, type(exc).__name__

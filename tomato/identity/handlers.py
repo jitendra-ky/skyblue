@@ -7,8 +7,11 @@ from tomato.shared.exceptions import Refusal
 from tomato.shared.types import Row
 
 
-class IdentityRepository(Protocol):
+class ActorReader(Protocol):
     async def enabled_actor(self, actor_id: int) -> Row | None: ...
+
+
+class IdentityRepository(ActorReader, Protocol):
     async def create_profiles(self, request: Row) -> Row: ...
 
 

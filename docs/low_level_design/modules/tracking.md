@@ -273,7 +273,7 @@ sequenceDiagram
 
 #### Publish changes and close the stream
 
-Check immediately after registration to catch a change during setup. Recheck age at send time even during silence. The [slow-stream decision](../../README.md#unresolved-conflicts) remains open.
+Check immediately after registration to catch a change during setup. Recheck age at send time even during silence. Use the [latest pending snapshot](../../README.md#implementation-decisions), including terminal cleanup.
 
 <details>
 <summary>Sequence · Catch up, publish and unsubscribe</summary>

@@ -6,16 +6,24 @@ import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import Result, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import TextClause
 
 from tomato.adapters.postgres.database import Database
 from tomato.runner.registry import Job
 from tomato.shared.exceptions import Refusal, RetryTransaction
 from tomato.shared.types import Row
+
+
+@lru_cache(maxsize=256)
+def statement(sql: str) -> TextClause:
+    """Reuse immutable SQL templates. Parameters are bound only at execution."""
+    return text(sql)
 
 
 @dataclass
@@ -27,7 +35,7 @@ class Transaction:
         if not self.pending:
             return
         await self.session.execute(
-            text("""
+            statement("""
             INSERT INTO jobs(queue,kind,order_id,rider_id,work_key,due_at,inputs)
             SELECT queue,kind,order_id,rider_id,work_key,coalesce(due_at,clock_timestamp()),inputs
             FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS x(queue text,kind text,order_id bigint,
@@ -46,7 +54,7 @@ class SqlUnitOfWork:
         self.tx = tx
 
     async def execute(self, sql: str, **values: object) -> Result[Any]:
-        return await self.tx.session.execute(text(sql), values)
+        return await self.tx.session.execute(statement(sql), values)
 
     async def one(self, sql: str, **values: object) -> Row | None:
         row = (await self.execute(sql, **values)).mappings().one_or_none()
