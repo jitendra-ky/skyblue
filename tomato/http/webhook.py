@@ -18,7 +18,7 @@ def unambiguous(pairs: list[tuple[str, object]]) -> Row:
 
 
 class WebhookVerifier:
-    def __init__(self, secret: str) -> None:
+    def __init__(self, secret: str | None) -> None:
         self.secret = secret
 
     def verify_delivery(
