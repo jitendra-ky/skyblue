@@ -15,7 +15,7 @@ dev = ["pytest>=8,<10", "ruff>=0.11,<1", "anyio>=4.8,<5", "psutil>=6"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers --import-mode=importlib"
 
 [tool.ruff]
 extend-exclude = [".local"]
