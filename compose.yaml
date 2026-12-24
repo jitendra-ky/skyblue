@@ -1,0 +1,36 @@
+x-common: &common
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://tomato:local@db:5432/tomato
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: tomato
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "tomato"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes: ["postgres:/var/lib/postgresql/data"]
+  migrate:
+    <<: *common
+    depends_on:
+      db: {condition: service_healthy}
+    command: ["alembic", "upgrade", "head"]
+  api:
+    <<: *common
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    <<: *common
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    command: ["python", "-m", "tomato.worker"]
+volumes:
+  postgres: {}

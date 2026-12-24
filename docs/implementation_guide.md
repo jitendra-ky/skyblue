@@ -168,4 +168,11 @@ orders/
 ├── types.py           # Commands, results and data types
 └── exceptions.py      # Module-specific exceptions
 
-this is the directory structure that we should follow not strict, just a idea 
+this is the directory structure that we should follow not strict, just an idea
+## Implementation record
+
+Counts are cumulative pytest results on Windows x64 with Python 3.12.8, PostgreSQL 17.12 and PostGIS 3.7. Each row includes a successful Ruff check and format check unless noted. The isolated databases are local. Docker runs in GitHub Actions only.
+
+| Stage | Verification and decisions |
+| --- | --- |
+| M1 | 2 passed in 1.64 s. ASGI startup, live database health and evaluation disabled by default. Docker workflow added, local Docker prohibited. Migrations and worker follow in M2 and M3. |
