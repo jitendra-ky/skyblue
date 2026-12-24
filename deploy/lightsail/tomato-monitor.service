@@ -1,0 +1,19 @@
+[Unit]
+Description=Check Tomato Live TLS, API, worker and queue health
+After=tomato-api.service tomato-worker.service nginx.service
+
+[Service]
+Type=oneshot
+User=tomato-worker
+WorkingDirectory=/opt/tomato/current
+EnvironmentFile=/etc/tomato/runtime.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/systemctl is-active --quiet tomato-api.service
+ExecStartPre=/usr/bin/systemctl is-active --quiet tomato-worker.service
+ExecStart=/opt/tomato/current/.venv/bin/python -m scripts.monitor
+TimeoutStartSec=35
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectProc=invisible

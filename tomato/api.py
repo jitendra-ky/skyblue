@@ -11,6 +11,7 @@ from tomato.bootstrap import Application
 from tomato.config import Settings
 from tomato.http.errors import install_errors
 from tomato.http.routes import HttpRoutes
+from tomato.shared.exceptions import Refusal
 
 
 class ServiceTiming:
@@ -59,7 +60,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @api.get("/health", include_in_schema=False)
     async def health() -> dict[str, str]:
-        await db.health()
+        if not await db.health():
+            raise Refusal(503, "STORAGE_UNAVAILABLE")
         return {"status": "ok"}
 
     return api

@@ -52,16 +52,17 @@ Python and FastAPI are agreed. Supporting tools and hosting below are the propos
 <details>
 <summary>Deployment and operating costs</summary>
 
-Use Docker Compose locally. For evaluation, deploy one image as a Render web service and background worker with managed PostgreSQL and PostGIS in the same region. Use private database networking. A single VM can cost less but leaves backups, maintenance and host recovery to the team. Run migrations once per release. Proposed commands follow the package layout in the [LLD](../low_level_design/README.md).
+The [M13 evaluator](../deployment.md) runs on one Ubuntu 24.04 Lightsail instance in Ohio. Nginx terminates HTTPS at the static IPv4 address, redirects HTTP and forwards unbuffered streams to loopback. Separate systemd services run the API and worker from the same locked Python release. A host failure affects both. Docker Compose remains available for local development and CI.
 
 | Role | Command |
 | --- | --- |
-| Migration | `alembic upgrade head` |
-| API | `uvicorn tomato.api:app --host 0.0.0.0 --port $PORT` |
+| Operator on a trusted machine, once per release | `uv run --locked alembic upgrade head` |
+| API | `python -m uvicorn tomato.api:app --host 127.0.0.1 --port 8000` |
 | Worker | `python -m tomato.worker` |
+| Every minute | `python -m scripts.monitor` |
 
-The illustrative budget is $34.50 per month for two 512 MB services at $7 each, a 1 GB database at $19 and 5 GB of storage at $0.30 per GB. Excludes model calls, overages, monitoring and taxes. Recheck [pricing](https://render.com/pricing) and [example costs](https://render.com/articles/render-vs-netlify).
+Neon hosts PostgreSQL and PostGIS in the same region. Runtime connections use the public pooled endpoint over verified TLS with bounded pools of 10 for the API and 12 for the worker. Alembic uses a separate owner connection to the direct endpoint. The host stores only the runtime database credential. The API alone receives token signing, mock payment and Bedrock credentials.
 
-Bound API and worker pools separately. Track pool and lock waits, queue age, stream lag and model failures with structured logs and OpenTelemetry. A database outage affects both roles. Validate public stream reconnects, backups and failover before relying on the [recovery plan](../requirements/acceptance.md#recovery).
+The [Lightsail plan](https://aws.amazon.com/lightsail/pricing/) costs $12 per month before taxes, overages, Neon and model usage. Polling keeps Neon active. On-host monitoring checks TLS, API health, worker status, delayed work and failed jobs. External alert delivery, failover and backup restoration remain unverified. See the [recovery plan](../requirements/acceptance.md#recovery).
 
 </details>

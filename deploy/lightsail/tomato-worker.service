@@ -1,0 +1,23 @@
+[Unit]
+Description=Tomato Live job worker
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=tomato-worker
+WorkingDirectory=/opt/tomato/current
+EnvironmentFile=/etc/tomato/runtime.env
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ExecStart=/opt/tomato/current/.venv/bin/python -m tomato.worker
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectProc=invisible
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
