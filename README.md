@@ -6,7 +6,7 @@ Tomato Live runs a FastAPI service and separate asynchronous workers over Postgr
 
 ## Live evaluator
 
-[Swagger UI](https://3.132.22.75/docs) · [OpenAPI](https://3.132.22.75/openapi.json) · [Health](https://3.132.22.75/health) · [Deployment and verification](docs/deployment.md)
+[Swagger UI](https://3.132.22.75/docs) · [OpenAPI](https://3.132.22.75/openapi.json) · [Health](https://3.132.22.75/health) · [Deployment and verification](docs/deployment.md) · [100-rider comparison](docs/lightsail_burst.md)
 
 Use **synthetic data only**. This public Lightsail instance uses Neon PostGIS, open test actor creation and the published mock payment key. Start with the [evaluation walkthrough](#evaluation-walkthrough). The command below creates a real test order, completes its delivery and checks tracking through the public proxy.
 

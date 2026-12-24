@@ -321,7 +321,8 @@ class Simulation:
             row = await (
                 await self.db.execute("""
                WITH loads AS (SELECT r.id,r.active_load,r.capacity,count(a.offer_id) actual
-                 FROM riders r LEFT JOIN assignments a ON a.rider_id=r.id AND a.ended_at IS NULL GROUP BY r.id)
+                 FROM riders r LEFT JOIN assignments a ON a.rider_id=r.id AND a.ended_at IS NULL
+                 GROUP BY r.id,r.active_load,r.capacity)
                SELECT count(*) FILTER (WHERE active_load<>actual OR actual>capacity) drift,
                max(actual) peak,sum(actual)::int active,
                (SELECT count(*) FROM rider_positions WHERE received_at>statement_timestamp()-interval '60 seconds') online,
@@ -499,7 +500,7 @@ class Simulation:
               extract(epoch from min(a.assigned_at)-o.ready_at)::float * 1000 assignment_ms,
               o.id, o.ready_at, exists(select from order_events e WHERE e.order_id=o.id AND e.event_type='NO_ELIGIBLE_RIDER') shortage
               FROM orders o JOIN offers i ON i.order_id=o.id JOIN assignments a ON a.order_id=o.id
-              GROUP BY o.id""")
+              GROUP BY o.id,o.ready_at""")
         ).fetchall()
         for r in rows:
             prefix = "shortage" if r["shortage"] else "supply"
