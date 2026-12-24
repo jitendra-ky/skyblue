@@ -1,11 +1,13 @@
 from functools import partial
 
+from tomato.adapters.ai_model import BedrockAdapter
 from tomato.adapters.postgres.dispatch import SqlDispatchRepository, SqlOfferAcceptanceUnitOfWork
 from tomato.adapters.postgres.identity import SqlIdentityRepository
 from tomato.adapters.postgres.job_queue import SqlJobQueue
 from tomato.adapters.postgres.orders import SqlOrderUnitOfWork
 from tomato.adapters.postgres.payments import SqlPaymentUnitOfWork
 from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
+from tomato.adapters.postgres.support import SqlSupportReader, SqlSupportRepository
 from tomato.adapters.postgres.tracking import SqlOrderSnapshotReader, SqlTrackingUnitOfWork
 from tomato.adapters.postgres.unit_of_work import transact
 from tomato.dispatch.effects import OfferEffects
@@ -29,6 +31,8 @@ from tomato.payments.rules import PaymentRules
 from tomato.riders.handlers import CheckPresenceJobHandler, ReportPositionHandler
 from tomato.riders.rules import RiderRules
 from tomato.runner.runner import JobRunner
+from tomato.support.handlers import AskSupportHandler, AssessDelayJobHandler, SupportTools
+from tomato.support.rules import DelayRules
 from tomato.tracking.handlers import SubscriptionHub, TrackOrderHandler
 from tomato.tracking.job_handlers import (
     CheckFreshnessJobHandler,
@@ -48,6 +52,22 @@ class Application:
         self.get = GetOrderHandler(self.reader, access)
         self.hub = SubscriptionHub(self.reader, rules)
         self.track = TrackOrderHandler(self.reader, self.hub, access)
+        support = SqlSupportReader(db)
+        model = None
+        if settings.aws_bearer_token_bedrock:
+            try:
+                model = BedrockAdapter(settings)
+            except Exception as exc:
+                import logging
+
+                logging.getLogger(__name__).error(
+                    "support model unavailable error=%s", type(exc).__name__
+                )
+        self.ask = AskSupportHandler(
+            SupportTools(self.reader, support, DelayRules(settings.kitchen_minutes), access),
+            support,
+            model,
+        )
         self.runner = JobRunner(
             SqlJobQueue(db), partial(transact, db), lambda tx: self.bind(tx).jobs
         )
@@ -63,7 +83,11 @@ class Handlers:
     """Construct the ports over one session for this attempt only."""
 
     def __init__(self, tx, settings):
-        self.jobs = {}
+        self.jobs = {
+            "AssessDelay": AssessDelayJobHandler(
+                SqlSupportRepository(tx, TrackingRules()), DelayRules(settings.kitchen_minutes)
+            )
+        }
         self.access = AccessRules()
         repo = SqlIdentityRepository(tx)
         self.auth = JwtAuth(settings, repo)
