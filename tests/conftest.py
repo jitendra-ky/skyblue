@@ -67,3 +67,24 @@ async def profiles(app):
             dict(customers=2, riders=2, restaurants=2, rider_capacity=2, near=dict(lat=12, lng=77))
         )
     )
+
+
+@pytest.fixture
+def people(profiles):
+    from tomato.identity.contracts import Principal
+
+    return [
+        Principal(int(profiles[group][i]["id"]), group[:-1].upper())
+        for group, i in (("customers", 0), ("restaurants", 0), ("riders", 0), ("riders", 1))
+    ]
+
+
+@pytest.fixture
+def basket(people):
+    kitchen = people[1].id
+    return dict(
+        restaurant_id=kitchen,
+        items=[dict(menu_item_id=kitchen * 10 + i, quantity=1) for i in (1, 2)],
+        key="lunch",
+        dropoff=dict(lat=12, lng=77.0344),
+    )
