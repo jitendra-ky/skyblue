@@ -1,7 +1,11 @@
 from functools import partial
 
+from tomato.adapters.postgres.identity import SqlIdentityRepository
 from tomato.adapters.postgres.job_queue import SqlJobQueue
 from tomato.adapters.postgres.unit_of_work import transact
+from tomato.http.auth import JwtAuth
+from tomato.identity.handlers import CreateEvalActorsHandler
+from tomato.identity.rules import AccessRules
 from tomato.runner.runner import JobRunner
 
 
@@ -25,3 +29,7 @@ class Handlers:
 
     def __init__(self, tx, settings):
         self.jobs = {}
+        self.access = AccessRules()
+        repo = SqlIdentityRepository(tx)
+        self.auth = JwtAuth(settings, repo)
+        self.eval = CreateEvalActorsHandler(repo, self.auth.issue, settings.eval_enabled)

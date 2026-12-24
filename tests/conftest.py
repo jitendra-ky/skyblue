@@ -51,3 +51,19 @@ async def db(settings):
         yield database
     finally:
         await database.close()
+
+
+@pytest.fixture
+def app(db, settings):
+    from tomato.bootstrap import Application
+
+    return Application(settings, db)
+
+
+@pytest.fixture
+async def profiles(app):
+    return await app.call(
+        lambda h: h.eval.handle(
+            dict(customers=2, riders=2, restaurants=2, rider_capacity=2, near=dict(lat=12, lng=77))
+        )
+    )
