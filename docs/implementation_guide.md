@@ -176,3 +176,4 @@ Counts are cumulative pytest results on Windows x64 with Python 3.12.8, PostgreS
 | Stage | Verification and decisions |
 | --- | --- |
 | M1 | 2 passed in 1.64 s. ASGI startup, live database health and evaluation disabled by default. Docker workflow added, local Docker prohibited. Migrations and worker follow in M2 and M3. |
+| M2 | 4 passed in 5.98 s. Verified 125 columns, 23 foreign keys, rollback, uniqueness, deadlines and capacity. Local upgrade → downgrade → upgrade and fresh Neon 18.7 / PostGIS 3.6 upgrade both succeeded. Use pooled app connections and direct migrations. Guarded DB time after locking decides writes. Slow SSE readers receive the latest snapshot, with terminal cleanup. |

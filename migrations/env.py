@@ -9,6 +9,10 @@ url = make_url(context.config.attributes.get("url") or Settings().database_url).
 )
 
 
+if url.host and url.host.endswith(".neon.tech"):
+    url = url.set(host=url.host.replace("-pooler.", "."))
+
+
 def migrate(**connection):
     context.configure(**connection)
     with context.begin_transaction():

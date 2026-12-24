@@ -22,12 +22,12 @@ class Database:
             pool_size=size,
             max_overflow=0,
             pool_timeout=3,
-            pool_pre_ping=True,
+            pool_recycle=240,
             isolation_level="READ COMMITTED",
             hide_parameters=True,
             connect_args={
-                "connect_timeout": 3,
-                "options": "-c timezone=UTC -c statement_timeout=8000",
+                "connect_timeout": 8,
+                "prepare_threshold": None,
             },
         )
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
