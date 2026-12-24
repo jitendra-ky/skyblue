@@ -1,11 +1,21 @@
 from functools import partial
 
+from tomato.adapters.postgres.dispatch import SqlDispatchRepository, SqlOfferAcceptanceUnitOfWork
 from tomato.adapters.postgres.identity import SqlIdentityRepository
 from tomato.adapters.postgres.job_queue import SqlJobQueue
 from tomato.adapters.postgres.orders import SqlOrderUnitOfWork
 from tomato.adapters.postgres.payments import SqlPaymentUnitOfWork
 from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
 from tomato.adapters.postgres.unit_of_work import transact
+from tomato.dispatch.effects import OfferEffects
+from tomato.dispatch.handlers import AcceptOfferHandler, ListOffersHandler
+from tomato.dispatch.job_handlers import (
+    CheckDispatchWaitJobHandler,
+    ExpireOfferJobHandler,
+    FindRiderJobHandler,
+    WakeNearbyJobHandler,
+)
+from tomato.dispatch.rules import OfferRules
 from tomato.http.auth import JwtAuth
 from tomato.identity.handlers import CreateEvalActorsHandler
 from tomato.identity.rules import AccessRules
@@ -48,7 +58,10 @@ class Handlers:
         rules = OrderRules()
         payments = SqlPaymentUnitOfWork(tx, settings.environment, orders)
         reviews = PaymentEffects(payments)
-        effects = OrderEffects(orders, rules, None, None, reviews)
+        riders = SqlRiderUnitOfWork(tx)
+        dispatch = SqlDispatchRepository(tx, riders)
+        offers = OfferEffects(dispatch)
+        effects = OrderEffects(orders, rules, offers, offers, reviews)
         self.pay = ReceivePaymentHandler(payments, PaymentRules(), reviews, effects, effects)
         self.place = PlaceOrderHandler(orders, PricingRules(), rules, self.access)
         self.status = ChangeStatusHandler(orders, rules, effects, self.access)
@@ -56,7 +69,18 @@ class Handlers:
             CheckPayment=CheckPaymentJobHandler(orders, effects),
             CheckRestaurant=CheckRestaurantJobHandler(orders, effects),
         )
-        riders = SqlRiderUnitOfWork(tx)
+
         availability = RiderRules()
-        self.report = ReportPositionHandler(riders, availability, None, self.access)
-        self.jobs["CheckPresence"] = CheckPresenceJobHandler(riders, availability, None)
+        self.report = ReportPositionHandler(riders, availability, offers, self.access)
+        self.jobs["CheckPresence"] = CheckPresenceJobHandler(riders, availability, offers)
+        offer_rules = OfferRules(availability)
+        self.offers = ListOffersHandler(dispatch, offer_rules, self.access)
+        self.accept = AcceptOfferHandler(
+            SqlOfferAcceptanceUnitOfWork(tx, riders), offer_rules, offers, self.access
+        )
+        self.jobs.update(
+            FindRider=FindRiderJobHandler(dispatch, offer_rules, offers),
+            ExpireOffer=ExpireOfferJobHandler(dispatch, offers),
+            WakeNearby=WakeNearbyJobHandler(dispatch, availability),
+            CheckDispatchWait=CheckDispatchWaitJobHandler(dispatch, effects),
+        )
