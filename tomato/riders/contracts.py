@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class RiderAvailability(Protocol):
+    def is_online(self, position, now) -> bool: ...
+    def has_slot(self, rider) -> bool: ...
