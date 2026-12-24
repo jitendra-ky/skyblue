@@ -1,6 +1,10 @@
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
 from functools import partial
 
 from tomato.adapters.ai_model import BedrockAdapter
+from tomato.adapters.postgres.database import Database
 from tomato.adapters.postgres.dispatch import SqlDispatchRepository, SqlOfferAcceptanceUnitOfWork
 from tomato.adapters.postgres.identity import SqlIdentityRepository
 from tomato.adapters.postgres.job_queue import SqlJobQueue
@@ -9,7 +13,8 @@ from tomato.adapters.postgres.payments import SqlPaymentUnitOfWork
 from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
 from tomato.adapters.postgres.support import SqlSupportReader, SqlSupportRepository
 from tomato.adapters.postgres.tracking import SqlOrderSnapshotReader, SqlTrackingUnitOfWork
-from tomato.adapters.postgres.unit_of_work import transact
+from tomato.adapters.postgres.unit_of_work import Transaction, transact
+from tomato.config import Settings
 from tomato.dispatch.effects import OfferEffects
 from tomato.dispatch.handlers import AcceptOfferHandler, ListOffersHandler
 from tomato.dispatch.job_handlers import (
@@ -30,7 +35,7 @@ from tomato.payments.handlers import PaymentEffects, ReceivePaymentHandler
 from tomato.payments.rules import PaymentRules
 from tomato.riders.handlers import CheckPresenceJobHandler, ReportPositionHandler
 from tomato.riders.rules import RiderRules
-from tomato.runner.runner import JobRunner
+from tomato.runner.runner import JobHandler, JobRunner
 from tomato.support.handlers import AskSupportHandler, AssessDelayJobHandler, SupportTools
 from tomato.support.rules import DelayRules
 from tomato.tracking.handlers import SubscriptionHub, TrackOrderHandler
@@ -43,7 +48,7 @@ from tomato.tracking.rules import DistanceEstimator, TrackingRules
 
 
 class Application:
-    def __init__(self, settings, db):
+    def __init__(self, settings: Settings, db: Database) -> None:
         self.settings = settings
         self.db = db
         access = AccessRules()
@@ -72,18 +77,18 @@ class Application:
             SqlJobQueue(db), partial(transact, db), lambda tx: self.bind(tx).jobs
         )
 
-    def bind(self, tx):
+    def bind(self, tx: Transaction) -> Handlers:
         return Handlers(tx, self.settings)
 
-    async def call(self, operation):
+    async def call[T](self, operation: Callable[[Handlers], Awaitable[T]]) -> T:
         return await transact(self.db, lambda tx: operation(self.bind(tx)))
 
 
 class Handlers:
     """Construct the ports over one session for this attempt only."""
 
-    def __init__(self, tx, settings):
-        self.jobs = {
+    def __init__(self, tx: Transaction, settings: Settings) -> None:
+        self.jobs: dict[str, JobHandler] = {
             "AssessDelay": AssessDelayJobHandler(
                 SqlSupportRepository(tx, TrackingRules()), DelayRules(settings.kitchen_minutes)
             )

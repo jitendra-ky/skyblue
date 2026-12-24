@@ -1,17 +1,21 @@
+from __future__ import annotations
+
 import asyncio
 from functools import partial
 
 import pytest
 from sqlalchemy import text
 
+from tomato.adapters.postgres.database import Database
 from tomato.adapters.postgres.job_queue import SqlJobQueue
-from tomato.adapters.postgres.unit_of_work import SqlUnitOfWork, transact
+from tomato.adapters.postgres.unit_of_work import SqlUnitOfWork, Transaction, transact
 from tomato.runner.runner import JobRunner
+from tomato.shared.types import Row
 
 pytestmark = pytest.mark.anyio
 
 
-async def seed(tx):
+async def seed(tx: Transaction) -> None:
     w = SqlUnitOfWork(tx)
     await w.execute("insert into actors(role) values('RIDER')")
     await w.execute("insert into riders(id,capacity) values(1,1)")
@@ -19,14 +23,14 @@ async def seed(tx):
 
 
 class Disable:
-    def __init__(self, tx):
+    def __init__(self, tx: Transaction) -> None:
         self.w = SqlUnitOfWork(tx)
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         await self.w.execute("update actors set enabled=false")
 
 
-async def test_abandoned_and_duplicate_workers(db):
+async def test_abandoned_and_duplicate_workers(db: Database) -> None:
     await transact(db, seed)
     q = SqlJobQueue(db)
     runner = JobRunner(q, partial(transact, db), lambda tx: {"WakeNearby": Disable(tx)})
@@ -44,11 +48,11 @@ async def test_abandoned_and_duplicate_workers(db):
         assert await s.scalar(text("select count(*) from jobs where state='DONE'")) == 2
 
 
-async def test_lost_guard_rolls_back_successors(db):
+async def test_lost_guard_rolls_back_successors(db: Database) -> None:
     await transact(db, seed)
 
     class Slow(Disable):
-        async def run(self, claim):
+        async def run(self, claim: Row) -> None:
             await super().run(claim)
             self.w.schedule("WakeNearby", 1)
             await self.w.execute("update jobs set lease_until=clock_timestamp()")
@@ -61,7 +65,7 @@ async def test_lost_guard_rolls_back_successors(db):
         assert await s.scalar(text("select state from jobs")) == "RUNNING"
 
 
-async def test_merge_retry_and_malformed(db):
+async def test_merge_retry_and_malformed(db: Database) -> None:
     await transact(db, seed)
     q = SqlJobQueue(db)
     (old,) = await q.claim_due("DISPATCH")

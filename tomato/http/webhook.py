@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hmac
 import json
 import logging
@@ -6,19 +8,22 @@ from datetime import UTC, datetime
 
 from tomato.payments.types import VerifiedPaymentEvent
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 
-def unambiguous(pairs):
+def unambiguous(pairs: list[tuple[str, object]]) -> Row:
     if len(pairs) != len(dict(pairs)):
         raise ValueError()
     return dict(pairs)
 
 
 class WebhookVerifier:
-    def __init__(self, secret):
+    def __init__(self, secret: str) -> None:
         self.secret = secret
 
-    def verify_delivery(self, raw, signatures, now):
+    def verify_delivery(
+        self, raw: bytes, signatures: list[str], now: datetime | None
+    ) -> VerifiedPaymentEvent:
         if not self.secret or now is None:
             logging.getLogger(__name__).error("webhook verification unavailable")
             raise Refusal(503, "PAYMENTS_UNAVAILABLE")

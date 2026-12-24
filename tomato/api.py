@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -13,7 +16,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     db = Database(settings.database_url, settings.pool_size)
 
     @asynccontextmanager
-    async def lifespan(app):
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         try:
             yield
         finally:
@@ -22,8 +25,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = FastAPI(title="Tomato Live", version="0.1.0", lifespan=lifespan)
     api.state.db = db
 
-    @api.get("/health", include_in_schema=False)
-    async def health():
+    @api.get("/health", include_in_schema=False, response_model=None)
+    async def health() -> dict[str, str] | JSONResponse:
         try:
             if await db.health():
                 return {"status": "ok"}

@@ -1,5 +1,7 @@
 """PostGIS, domain tables, guarded assignments and derived capacity."""
 
+from __future__ import annotations
+
 from alembic import op
 
 from tomato.adapters.postgres.models_v1 import metadata
@@ -8,7 +10,7 @@ revision = "0001"
 down_revision = None
 
 
-def upgrade():
+def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
     metadata.create_all(op.get_bind(), checkfirst=False)
     op.execute("""
@@ -43,7 +45,7 @@ def upgrade():
     )
 
 
-def downgrade():
+def downgrade() -> None:
     metadata.drop_all(op.get_bind(), checkfirst=False)
     op.execute("DROP FUNCTION maintain_assignment_load()")
     op.execute("DROP FUNCTION protect_load()")

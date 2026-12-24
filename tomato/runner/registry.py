@@ -1,5 +1,9 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime
+
+from tomato.shared.types import Row
 
 # The suffix fields also make superseded timers independently addressable.
 SPECS = {
@@ -26,7 +30,7 @@ class Job:
     due: datetime | None
     inputs: dict[str, int]
 
-    def row(self):
+    def row(self) -> Row:
         queue, prefix, fields = SPECS[self.kind]
         if set(self.inputs) != set(fields) or any(
             type(v) is not int or v <= 0 for v in (self.target, *self.inputs.values())
@@ -51,7 +55,7 @@ class Job:
         )
 
 
-def validate(claim):
+def validate(claim: Row) -> None:
     job = Job(
         claim["kind"], claim["order_id"] or claim["rider_id"], claim["due_at"], claim["inputs"]
     )

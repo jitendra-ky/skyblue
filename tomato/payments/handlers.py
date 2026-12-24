@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 from datetime import timedelta
 from typing import Protocol
 
 from tomato.orders.contracts import OrderChangeRecorder, OrderExpiry
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import PaymentOutcome, Row
 from tomato.shared.unit_of_work import UnitOfWork
 
 from .rules import PaymentRules
@@ -10,17 +13,19 @@ from .types import VerifiedPaymentEvent
 
 
 class PaymentUnitOfWork(UnitOfWork, Protocol):
-    async def find_event(self, event_id): ...
-    async def lock_order(self, order_id): ...
-    async def record_once(self, event, order, outcome): ...
-    async def open_review_once(self, receipt, reason): ...
+    async def find_event(self, event_id: str) -> Row | None: ...
+    async def lock_order(self, order_id: int) -> Row | None: ...
+    async def record_once(
+        self, event: VerifiedPaymentEvent, order: Row | None, outcome: str
+    ) -> Row | None: ...
+    async def open_review_once(self, receipt: int, reason: str) -> None: ...
 
 
 class PaymentEffects:
-    def __init__(self, payments: PaymentUnitOfWork):
+    def __init__(self, payments: PaymentUnitOfWork) -> None:
         self.payments = payments
 
-    async def ensure_review(self, work, receipt, reason):
+    async def ensure_review(self, work: UnitOfWork, receipt: int, reason: str) -> None:
         await self.payments.open_review_once(receipt, reason)
 
 
@@ -32,14 +37,14 @@ class ReceivePaymentHandler:
         effects: PaymentEffects,
         expiry: OrderExpiry,
         changes: OrderChangeRecorder,
-    ):
+    ) -> None:
         self.work = work
         self.rules = rules
         self.effects = effects
         self.expiry = expiry
         self.changes = changes
 
-    async def handle(self, event: VerifiedPaymentEvent):
+    async def handle(self, event: VerifiedPaymentEvent) -> PaymentOutcome | Refusal:
         prior = await self.work.find_event(event.event_id)
         if prior:
             if (

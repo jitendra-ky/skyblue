@@ -1,20 +1,24 @@
+from __future__ import annotations
+
 import logging
 import random
 from datetime import timedelta
 
-from tomato.adapters.postgres.unit_of_work import SqlUnitOfWork, transact
+from tomato.adapters.postgres.database import Database
+from tomato.adapters.postgres.unit_of_work import SqlUnitOfWork, Transaction, transact
 from tomato.shared.exceptions import LostClaim
+from tomato.shared.types import Row
 
 log = logging.getLogger(__name__)
 
 
 class SqlJobQueue:
-    def __init__(self, db, lease=10):
+    def __init__(self, db: Database, lease: int = 10) -> None:
         self.db = db
         self.lease = lease
 
-    async def claim_due(self, queue, limit=12):
-        async def claim(tx):
+    async def claim_due(self, queue: str, limit: int = 12) -> list[Row]:
+        async def claim(tx: Transaction) -> list[Row]:
             return await SqlUnitOfWork(tx).all(
                 """
                 WITH batch AS (SELECT id FROM jobs WHERE queue=:queue AND state='PENDING'
@@ -30,7 +34,7 @@ class SqlJobQueue:
 
         return sorted(await transact(self.db, claim), key=lambda r: (r["due_at"], r["id"]))
 
-    async def guard(self, tx, claim):
+    async def guard(self, tx: Transaction, claim: Row) -> None:
         row = await SqlUnitOfWork(tx).one(
             """SELECT id FROM jobs WHERE id=:id AND state='RUNNING'
            AND claim_token=:token AND lease_until>clock_timestamp() FOR UPDATE""",
@@ -40,7 +44,7 @@ class SqlJobQueue:
         if not row:
             raise LostClaim()
 
-    async def finish(self, tx, claim):
+    async def finish(self, tx: Transaction, claim: Row) -> None:
         await tx.flush()
         row = await SqlUnitOfWork(tx).one(
             """UPDATE jobs SET state='DONE',claim_token=NULL,lease_until=NULL
@@ -52,7 +56,9 @@ class SqlJobQueue:
         if not row:
             raise LostClaim()
 
-    async def retire(self, work, claim, code, permanent=False):
+    async def retire(
+        self, work: SqlUnitOfWork, claim: Row, code: str, permanent: bool = False
+    ) -> None:
         failed = permanent or claim["attempts"] >= 5
         await work.execute(
             """UPDATE jobs SET state=:state,last_error_code=:code,claim_token=NULL,
@@ -82,19 +88,19 @@ class SqlJobQueue:
             delay=timedelta(seconds=backoff),
         )
 
-    async def fail(self, claim, code, permanent=False):
-        async def fail_claim(tx):
+    async def fail(self, claim: Row, code: str, permanent: bool = False) -> None:
+        async def fail_claim(tx: Transaction) -> None:
             await self.guard(tx, claim)
             await self.retire(SqlUnitOfWork(tx), claim, code, permanent)
 
         await transact(self.db, fail_claim)
 
-    async def reconcile(self):
+    async def reconcile(self) -> None:
         from tomato.adapters.postgres.recovery import restore_missing
 
-        async def recover(tx):
+        async def recover(tx: Transaction) -> None:
             work = SqlUnitOfWork(tx)
-            if not (await work.one("select pg_try_advisory_xact_lock(19023,1) as acquired"))[
+            if not (await work.required("select pg_try_advisory_xact_lock(19023,1) as acquired"))[
                 "acquired"
             ]:
                 return

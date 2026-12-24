@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hmac
 from datetime import UTC, datetime
 
@@ -7,12 +9,12 @@ from tomato.http.webhook import WebhookVerifier
 from tomato.shared.exceptions import Refusal
 
 
-def test_signed_bytes():
+def test_signed_bytes() -> None:
     verifier = WebhookVerifier("secret")
     now = datetime.now(UTC)
     raw = b'{"id":"evt","type":"payment.succeeded","data":{"amount":1,"order_id":"2"}}'
 
-    def sign(body, delta=0):
+    def sign(body: bytes, delta: int = 0) -> str:
         ts = str(int(now.timestamp()) + delta)
         return (
             "t=" + ts + ",v1=" + hmac.digest(b"secret", ts.encode() + b"." + body, "sha256").hex()

@@ -1,11 +1,16 @@
+from __future__ import annotations
+
+from datetime import datetime
+
 from tomato.riders.contracts import RiderAvailability
+from tomato.shared.types import OfferDecision, Row
 
 
 class OfferRules:
-    def __init__(self, availability: RiderAvailability):
+    def __init__(self, availability: RiderAvailability) -> None:
         self.availability = availability
 
-    def eligible(self, facts, now):
+    def eligible(self, facts: Row, now: datetime) -> bool:
         return (
             facts["status"] == "READY"
             and facts["enabled"]
@@ -16,11 +21,11 @@ class OfferRules:
             and not facts.get("assigned")
         )
 
-    def decide(self, facts, now):
+    def decide(self, facts: Row, now: datetime) -> OfferDecision:
         if facts["state"] == "ACCEPTED" and facts["assigned_at"]:
-            return "REPLAY"
+            return OfferDecision.REPLAY
         if facts["state"] != "OPEN":
-            return "CLOSED"
+            return OfferDecision.CLOSED
         if now >= facts["expires_at"]:
-            return "EXPIRED"
-        return "GRANT" if self.eligible(facts, now) else "WITHDRAWN"
+            return OfferDecision.EXPIRED
+        return OfferDecision.GRANT if self.eligible(facts, now) else OfferDecision.WITHDRAWN

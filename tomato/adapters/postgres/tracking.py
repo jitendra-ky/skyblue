@@ -1,6 +1,14 @@
+from __future__ import annotations
+
+from datetime import datetime
+
 from sqlalchemy import text
 
+from tomato.adapters.postgres.database import Database
+from tomato.identity.contracts import Authorizer, Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
+from tomato.tracking.rules import TrackingRules
 
 from .unit_of_work import SqlUnitOfWork
 
@@ -25,12 +33,14 @@ DETAILS = """,ST_Y(o.pickup::geometry) pickup_lat,ST_X(o.pickup::geometry) picku
 
 
 class SqlOrderSnapshotReader:
-    def __init__(self, db, rules, access):
+    def __init__(self, db: Database, rules: TrackingRules, access: Authorizer) -> None:
         self.db = db
         self.rules = rules
         self.access = access
 
-    async def read_snapshot(self, principal, order_id, as_of=None):
+    async def read_snapshot(
+        self, principal: Principal, order_id: int, as_of: datetime | None = None
+    ) -> Row:
         async with self.db.sessions() as s:
             row = (
                 (
@@ -95,7 +105,7 @@ class SqlOrderSnapshotReader:
                     ]
             return {"relation": f, "public": public}
 
-    async def changed_views(self, cursors):
+    async def changed_views(self, cursors: dict[int, int]) -> dict[int, Row | None]:
         async with self.db.sessions() as s:
             versions = (
                 await s.execute(
@@ -105,7 +115,9 @@ class SqlOrderSnapshotReader:
                 )
             ).all()
             changed = [i for i, v in versions if v > cursors[i]]
-            result = {i: None for i in set(cursors) - {i for i, _ in versions}}
+            result: dict[int, Row | None] = {
+                i: None for i in set(cursors) - {i for i, _ in versions}
+            }
             if changed:
                 rows = await s.execute(
                     text("SELECT " + FIELDS + JOINS + " WHERE o.id=ANY(:ids)"), dict(ids=changed)
@@ -115,10 +127,12 @@ class SqlOrderSnapshotReader:
 
 
 class SqlTrackingUnitOfWork(SqlUnitOfWork):
-    async def inputs(self, oid):
+    async def inputs(self, oid: int) -> Row | None:
         return await self.one("SELECT " + FIELDS + ROUTE + JOINS + " WHERE o.id=:oid", oid=oid)
 
-    async def save_if_current(self, f, estimate, reason):
+    async def save_if_current(
+        self, f: Row, estimate: tuple[datetime, datetime | None] | None, reason: str | None
+    ) -> bool:
         oid = f["id"]
         row = await self.one(
             """SELECT id FROM orders WHERE id=:oid AND revision=:rev AND status=:stage

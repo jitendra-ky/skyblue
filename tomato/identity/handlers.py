@@ -1,20 +1,26 @@
+from __future__ import annotations
+
+from collections.abc import Callable
 from typing import Protocol
 
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 
 class IdentityRepository(Protocol):
-    async def enabled_actor(self, actor_id: int) -> dict | None: ...
-    async def create_profiles(self, request: dict) -> dict: ...
+    async def enabled_actor(self, actor_id: int) -> Row | None: ...
+    async def create_profiles(self, request: Row) -> Row: ...
 
 
 class CreateEvalActorsHandler:
-    def __init__(self, repository: IdentityRepository, issue, enabled):
+    def __init__(
+        self, repository: IdentityRepository, issue: Callable[[int, str], str], enabled: bool
+    ) -> None:
         self.repo = repository
         self.issue = issue
         self.enabled = enabled
 
-    async def handle(self, request):
+    async def handle(self, request: Row) -> Row:
         if not self.enabled:
             raise Refusal(404, "NOT_FOUND")
         if (

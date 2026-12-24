@@ -1,23 +1,29 @@
+from __future__ import annotations
+
 import pytest
 from sqlalchemy import text
 
+from tomato.adapters.postgres.database import Database
 from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
 from tomato.adapters.postgres.unit_of_work import transact
+from tomato.bootstrap import Application
+from tomato.identity.contracts import Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 
 @pytest.mark.anyio
-async def test_nearest(app, db, people):
+async def test_nearest(app: Application, db: Database, people: list[Principal]) -> None:
     _, _, r1, r2 = people
 
-    async def ping(r, p, seq):
+    async def ping(r: Principal, p: float, seq: int) -> Row:
         return await app.call(
             lambda h: h.report.handle(
                 r, r.id, dict(lat=12, lng=p, source_session="a", source_sequence=seq)
             )
         )
 
-    async def nearby():
+    async def nearby() -> list[int]:
         rows = await transact(db, lambda tx: SqlRiderUnitOfWork(tx).nearby(12, 77))
         return [r["id"] for r in rows]
 

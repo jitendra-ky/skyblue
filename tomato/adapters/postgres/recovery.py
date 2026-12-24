@@ -1,11 +1,15 @@
 """Rebuild scheduling from durable state, never from a cached worker snapshot."""
 
+from __future__ import annotations
+
 import logging
+
+from tomato.adapters.postgres.unit_of_work import SqlUnitOfWork
 
 log = logging.getLogger(__name__)
 
 
-async def restore_missing(work):
+async def restore_missing(work: SqlUnitOfWork) -> None:
     # Never recreate completed timers for an unchanged source version.
     await work.execute("""
     WITH needed(queue,kind,oid,rid,key,due,args) AS (

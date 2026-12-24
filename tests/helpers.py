@@ -1,9 +1,14 @@
+from __future__ import annotations
+
 from datetime import UTC, datetime
 
+from tomato.bootstrap import Application
+from tomato.identity.contracts import Principal
 from tomato.payments.types import VerifiedPaymentEvent
+from tomato.shared.types import Row
 
 
-async def ready(app, people, basket, key="lunch"):
+async def ready(app: Application, people: list[Principal], basket: Row, key: str = "lunch") -> int:
     buyer, kitchen, *_ = people
     _, order = await app.call(lambda h: h.place.handle(buyer, basket | {"key": key}))
     oid = int(order["id"])
@@ -14,16 +19,16 @@ async def ready(app, people, basket, key="lunch"):
     return oid
 
 
-async def ping(app, rider, lng=77, lat=12):
+async def ping(app: Application, rider: Principal, lng: float = 77, lat: float = 12) -> Row:
     return await app.call(lambda h: h.report.handle(rider, rider.id, dict(lat=lat, lng=lng)))
 
 
-async def offers(app, rider):
+async def offers(app: Application, rider: Principal) -> list[int]:
     result = await app.call(lambda h: h.offers.handle(rider, rider.id))
     return [int(o["offer_id"]) for o in result["offers"]]
 
 
-async def assign(app, people, basket):
+async def assign(app: Application, people: list[Principal], basket: Row) -> int:
     rider = people[2]
     await ping(app, rider)
     oid = await ready(app, people, basket)

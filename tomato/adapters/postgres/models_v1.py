@@ -1,11 +1,16 @@
 """Initial SQLAlchemy Core schema. Keep immutable for Alembic revision 0001."""
 
+from __future__ import annotations
+
+from typing import Any
+
 from geoalchemy2 import Geography
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
     Column,
+    ColumnElement,
     Computed,
     DateTime,
     ForeignKey,
@@ -21,12 +26,22 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.sql.schema import SchemaItem
+from sqlalchemy.sql.type_api import TypeEngine
 
 metadata = MetaData()
 time = DateTime(timezone=True)
 
 
-def col(name, kind=BigInteger, *, default=None, nullable=False, pk=False, ref=None):
+def col(
+    name: str,
+    kind: type[TypeEngine[Any]] | TypeEngine[Any] = BigInteger,
+    *,
+    default: str | None = None,
+    nullable: bool = False,
+    pk: bool = False,
+    ref: str | None = None,
+) -> Column[Any]:
     return Column(
         name,
         kind,
@@ -37,19 +52,19 @@ def col(name, kind=BigInteger, *, default=None, nullable=False, pk=False, ref=No
     )
 
 
-def identity():
+def identity() -> Column[Any]:
     return Column("id", BigInteger, Identity(), primary_key=True)
 
 
-def point(name):
+def point(name: str) -> Column[Any]:
     return col(name, Geography("POINT", 4326, spatial_index=False))
 
 
-def fixed(name, value):
+def fixed(name: str, value: str) -> Column[Any]:
     return Column(name, Text, Computed(f"'{value}'", persisted=True), nullable=False)
 
 
-def table(name, *columns, checks=()):
+def table(name: str, *columns: SchemaItem, checks: tuple[str, ...] | list[str] = ()) -> Table:
     return Table(
         name,
         metadata,
@@ -58,11 +73,11 @@ def table(name, *columns, checks=()):
     )
 
 
-def revision():
+def revision() -> Column[Any]:
     return col("revision", default="1")
 
 
-def optional_time(name):
+def optional_time(name: str) -> Column[Any]:
     return col(name, time, nullable=True)
 
 
@@ -320,7 +335,9 @@ jobs = table(
 )
 
 
-def index(name, *columns, where=None, unique=False):
+def index(
+    name: str, *columns: ColumnElement[Any], where: str | None = None, unique: bool = False
+) -> None:
     Index(name, *columns, unique=unique, postgresql_where=text(where) if where else None)
 
 

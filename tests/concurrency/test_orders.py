@@ -1,20 +1,26 @@
+from __future__ import annotations
+
 import asyncio
 
 import pytest
 from sqlalchemy import text
 
+from tomato.adapters.postgres.database import Database
 from tomato.bootstrap import Application
 from tomato.identity.contracts import Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Role, Row
 
 pytestmark = pytest.mark.anyio
 
 
-async def test_twenty_checkouts(app, db, basket, people):
+async def test_twenty_checkouts(
+    app: Application, db: Database, basket: Row, people: list[Principal]
+) -> None:
     buyer, kitchen, *_ = people
     gate = asyncio.Barrier(20)
 
-    async def buy(i):
+    async def buy(i: int) -> tuple[int, Row]:
         cmd = basket | {"items": basket["items"][:: 1 if i % 2 else -1]}
         await gate.wait()
         return await app.call(lambda h: h.place.handle(buyer, cmd))
@@ -37,14 +43,16 @@ async def test_twenty_checkouts(app, db, basket, people):
         await app.call(lambda h: h.status.handle(kitchen, order_id, "ACCEPTED"))
     with pytest.raises(Refusal):
         await app.call(
-            lambda h: h.status.handle(Principal(buyer.id + 1, "CUSTOMER"), order_id, "CANCELLED")
+            lambda h: h.status.handle(Principal(buyer.id + 1, Role.CUSTOMER), order_id, "CANCELLED")
         )
     for _ in range(2):
         await app.call(lambda h: h.status.handle(buyer, order_id, "CANCELLED"))
     assert (await app.call(lambda h: h.place.handle(buyer, basket)))[1]["status"] == "CANCELLED"
 
 
-async def test_expire_unpaid(app, db, people, basket):
+async def test_expire_unpaid(
+    app: Application, db: Database, people: list[Principal], basket: Row
+) -> None:
     buyer, *_ = people
     _, order = await app.call(lambda h: h.place.handle(buyer, basket))
     async with db.sessions.begin() as s:

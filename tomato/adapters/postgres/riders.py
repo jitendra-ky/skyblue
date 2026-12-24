@@ -1,10 +1,13 @@
+from __future__ import annotations
+
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 from .unit_of_work import SqlUnitOfWork
 
 
 class SqlRiderUnitOfWork(SqlUnitOfWork):
-    async def lock_rider(self, rid):
+    async def lock_rider(self, rid: int) -> tuple[Row, Row | None]:
         rider = await self.one(
             "SELECT id,capacity,active_load FROM riders WHERE id=:rid FOR UPDATE", rid=rid
         )
@@ -17,8 +20,8 @@ class SqlRiderUnitOfWork(SqlUnitOfWork):
         )
         return rider, p
 
-    async def save_position(self, rid, sample):
-        changed = await self.one(
+    async def save_position(self, rid: int, sample: Row) -> bool:
+        changed = await self.required(
             """
           WITH updated AS (
            INSERT INTO rider_positions(rider_id,position,received_at,usable_at,source_session,source_sequence,online_epoch,revision)
@@ -35,7 +38,7 @@ class SqlRiderUnitOfWork(SqlUnitOfWork):
         )
         return changed["improved"]
 
-    async def affected(self, rid):
+    async def affected(self, rid: int) -> tuple[list[Row], list[Row]]:
         await self.execute(
             """SELECT id FROM orders WHERE id IN (
             SELECT order_id FROM assignments WHERE rider_id=:rid AND ended_at IS NULL UNION ALL
@@ -55,7 +58,7 @@ class SqlRiderUnitOfWork(SqlUnitOfWork):
         )
         return offers, active
 
-    async def nearby(self, lat, lng):
+    async def nearby(self, lat: float, lng: float) -> list[Row]:
         return await self.all(
             """WITH origin AS (SELECT ST_SetSRID(ST_MakePoint(:lng,:lat),4326)::geography AS point)
             SELECT r.id,ST_Distance(p.position,origin.point) metres FROM rider_positions p

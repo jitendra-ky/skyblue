@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 from alembic import context
 from sqlalchemy import create_engine, pool
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import Connection, make_url
 
 from tomato.config import Settings
 
@@ -13,14 +15,17 @@ if url.host and url.host.endswith(".neon.tech"):
     url = url.set(host=url.host.replace("-pooler.", "."))
 
 
-def migrate(**connection):
-    context.configure(**connection)
+def migrate(connection: Connection | None = None) -> None:
+    if connection is None:
+        context.configure(url=url, literal_binds=True)
+    else:
+        context.configure(connection=connection)
     with context.begin_transaction():
         context.run_migrations()
 
 
 if context.is_offline_mode():
-    migrate(url=url, literal_binds=True)
+    migrate()
 else:
     engine = create_engine(url, poolclass=pool.NullPool)
     with engine.connect() as conn:

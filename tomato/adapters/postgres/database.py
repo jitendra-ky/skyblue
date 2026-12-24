@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import sys
 from collections.abc import Coroutine
@@ -16,7 +18,7 @@ def run[T](main: Coroutine[Any, Any, T]) -> T:
 
 
 class Database:
-    def __init__(self, url: str, size: int = 24):
+    def __init__(self, url: str, size: int = 24) -> None:
         self.engine = create_async_engine(
             make_url(url).set(drivername="postgresql+psycopg"),
             pool_size=size,
@@ -32,9 +34,9 @@ class Database:
         )
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
-    async def health(self):
+    async def health(self) -> bool:
         async with self.sessions() as session:
             return await session.scalar(text("select 1")) == 1
 
-    async def close(self):
+    async def close(self) -> None:
         await self.engine.dispose()

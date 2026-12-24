@@ -1,27 +1,32 @@
+from __future__ import annotations
+
 from datetime import UTC, datetime, timedelta
 
+from tomato.shared.types import Row
 from tomato.tracking.handlers import cursor
 from tomato.tracking.rules import DistanceEstimator, TrackingRules
 
 
-def test_worked_route():
+def test_worked_route() -> None:
     at = datetime(2026, 12, 21, 12, 1, tzinfo=UTC)
     route = dict(active_load=1, to_kitchen=1250, to_customer=3750, direct=3750, status="READY")
-    eta, pickup = DistanceEstimator().estimate(route, at)
+    before = DistanceEstimator().estimate(route, at)
+    assert before is not None
+    eta, pickup = before
     assert pickup == at + timedelta(minutes=7)
     assert eta == at + timedelta(minutes=22)
     route["status"] = "PICKED_UP"
-    assert DistanceEstimator().estimate(route, at + timedelta(minutes=9))[0] == at + timedelta(
-        minutes=24
-    )
-    assert DistanceEstimator(speed=12).estimate(
+    after = DistanceEstimator().estimate(route, at + timedelta(minutes=9))
+    assert after and after[0] == at + timedelta(minutes=24)
+    slower = DistanceEstimator(speed=12).estimate(
         route | {"direct": 2500}, at + timedelta(minutes=14)
-    )[0] == at + timedelta(minutes=29)
+    )
+    assert slower and slower[0] == at + timedelta(minutes=29)
     assert not DistanceEstimator(speed=0).estimate(route, at)
     assert not DistanceEstimator().estimate(route | {"active_load": 2}, at)
 
 
-def test_time_only_visibility():
+def test_time_only_visibility() -> None:
     at = datetime.now(UTC)
     f = dict(
         id=1,
@@ -41,7 +46,7 @@ def test_time_only_visibility():
         lng=0,
     )
 
-    def read(age):
+    def read(age: float) -> Row:
         return TrackingRules().project(f, at + timedelta(seconds=age))
 
     assert read(14.999)["eta"]

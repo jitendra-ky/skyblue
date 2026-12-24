@@ -1,23 +1,28 @@
 """100 independent geographies per capacity. Multiple committed claims per order."""
 
+from __future__ import annotations
+
 import asyncio
+from collections.abc import Awaitable, Callable
 from functools import partial
 
 import pytest
 from sqlalchemy import text
 
+from tomato.adapters.postgres.database import Database
 from tomato.bootstrap import Application
 from tomato.identity.contracts import Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Role, Row
 
 N = 100
 pytestmark = pytest.mark.anyio
 
 
-async def setup(db, cap):
+async def setup(db: Database, cap: int) -> None:
     async with db.sessions.begin() as s:
 
-        async def execute(stmt):
+        async def execute(stmt: str) -> None:
             await s.execute(text(stmt), {"cap": cap, "n": N})
 
         await execute(
@@ -46,7 +51,7 @@ async def setup(db, cap):
                SELECT id,order_id,rider_id,now() FROM offers WHERE state='ACCEPTED'""")
 
 
-async def check(db):
+async def check(db: Database) -> None:
     async with db.sessions() as s:
         assert not (
             await s.execute(
@@ -63,30 +68,30 @@ async def check(db):
         assert not await s.scalar(text("select count(*) from jobs where state='FAILED'"))
 
 
-async def race(*calls):
+async def race(*calls: Callable[[], Awaitable[object]]) -> list[object]:
     gate = asyncio.Barrier(len(calls))
 
-    async def go(fn):
+    async def go(fn: Callable[[], Awaitable[object]]) -> object:
         await gate.wait()
         return await fn()
 
     return await asyncio.gather(*(go(fn) for fn in calls), return_exceptions=True)
 
 
-async def batches(operation):
+async def batches(operation: Callable[[int], Awaitable[None]]) -> None:
     for start in range(1, N + 1, 6):
         await asyncio.gather(*(operation(i) for i in range(start, min(start + 6, N + 1))))
 
 
 @pytest.mark.parametrize("cap", [1, 2])
-async def test_c3_c4_one_hundred_races(app, db, cap):
+async def test_c3_c4_one_hundred_races(app: Application, db: Database, cap: int) -> None:
     await setup(db, cap)
     other = Application(app.settings, db)
 
-    async def search(worker, oid):
+    async def search(worker: Application, oid: int) -> Row | None:
         return await worker.call(lambda h: h.jobs["FindRider"].run({"order_id": oid}))
 
-    async def duplicate(i):
+    async def duplicate(i: int) -> None:
         assert await race(partial(search, app, i), partial(search, other, i)) == [None, None]
 
     await batches(duplicate)
@@ -104,10 +109,10 @@ async def test_c3_c4_one_hundred_races(app, db, cap):
             )
         )
 
-    async def expire(i):
+    async def expire(i: int) -> None:
         claim = {"order_id": i, "inputs": {"offer_id": expired[i]}}
 
-        async def timer():
+        async def timer() -> None:
             await app.call(lambda h: h.jobs["ExpireOffer"].run(claim))
 
         assert await race(timer, partial(search, other, i)) == [None, None]
@@ -117,8 +122,10 @@ async def test_c3_c4_one_hundred_races(app, db, cap):
     await batches(expire)
     await check(db)
     async with db.sessions.begin() as s:
-        offers = dict(
-            (await s.execute(text("SELECT order_id,id FROM offers WHERE state='OPEN'"))).all()
+        offers: dict[int, int] = dict(
+            (await s.execute(text("SELECT order_id,id FROM offers WHERE state='OPEN'")))
+            .tuples()
+            .all()
         )
         assert len(offers) == 2 * N
         assert await s.scalar(text("SELECT count(*) FROM offers WHERE state='EXPIRED'")) == N
@@ -127,10 +134,10 @@ async def test_c3_c4_one_hundred_races(app, db, cap):
             == 0
         )
 
-    async def contend(i):
-        p = Principal(1100 + i, "RIDER")
+    async def contend(i: int) -> None:
+        p = Principal(1100 + i, Role.RIDER)
 
-        async def accept(worker, oid):
+        async def accept(worker: Application, oid: int) -> Row | Refusal:
             return await worker.call(lambda h: h.accept.handle(p, p.id, offers[oid]))
 
         results = await race(partial(accept, app, i), partial(accept, other, i + N))
@@ -141,13 +148,13 @@ async def test_c3_c4_one_hundred_races(app, db, cap):
         if i % 2:
             await app.call(lambda h: h.status.handle(p, oid, "PICKED_UP"))
 
-            async def close():
+            async def close() -> Row | Refusal:
                 return await app.call(lambda h: h.status.handle(p, oid, "DELIVERED"))
         else:
 
-            async def close():
+            async def close() -> Row | Refusal:
                 return await app.call(
-                    lambda h: h.status.handle(Principal(3, "ADMIN"), oid, "CANCELLED", "test")
+                    lambda h: h.status.handle(Principal(3, Role.ADMIN), oid, "CANCELLED", "test")
                 )
 
         outcomes = await race(close, close)

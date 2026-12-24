@@ -1,11 +1,14 @@
+from __future__ import annotations
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from tomato.api import create_app
+from tomato.config import Settings
 
 
 @pytest.mark.anyio
-async def test_health(settings):
+async def test_health(settings: Settings) -> None:
     app = create_app(settings)
     async with (
         app.router.lifespan_context(app),
