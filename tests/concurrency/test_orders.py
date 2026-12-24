@@ -1,0 +1,55 @@
+import asyncio
+
+import pytest
+from sqlalchemy import text
+
+from tomato.bootstrap import Application
+from tomato.identity.contracts import Principal
+from tomato.shared.exceptions import Refusal
+
+pytestmark = pytest.mark.anyio
+
+
+async def test_twenty_checkouts(app, db, basket, people):
+    buyer, kitchen, *_ = people
+    gate = asyncio.Barrier(20)
+
+    async def buy(i):
+        cmd = basket | {"items": basket["items"][:: 1 if i % 2 else -1]}
+        await gate.wait()
+        return await app.call(lambda h: h.place.handle(buyer, cmd))
+
+    results = await asyncio.gather(*(buy(i) for i in range(20)))
+    assert sum(code == 201 for code, _ in results) == 1
+    assert len({row["id"] for _, row in results}) == 1
+    order_id = int(results[0][1]["id"])
+    async with db.sessions.begin() as s:
+        assert await s.scalar(text("select count(*) from orders")) == 1
+        assert await s.scalar(text("select count(*) from jobs where kind='CheckPayment'")) == 1
+        await s.execute(text("update menu_items set available=false,price_minor=100"))
+    app = Application(app.settings, db)
+    assert await app.call(lambda h: h.place.handle(buyer, basket)) == (200, results[0][1])
+    with pytest.raises(Refusal, match="IDEMPOTENCY"):
+        await app.call(lambda h: h.place.handle(buyer, basket | {"items": basket["items"][:1]}))
+    with pytest.raises(Refusal, match="ITEM_UNAVAILABLE"):
+        await app.call(lambda h: h.place.handle(buyer, basket | {"key": "new"}))
+    with pytest.raises(Refusal, match="NOT_FOUND"):
+        await app.call(lambda h: h.status.handle(kitchen, order_id, "ACCEPTED"))
+    with pytest.raises(Refusal):
+        await app.call(
+            lambda h: h.status.handle(Principal(buyer.id + 1, "CUSTOMER"), order_id, "CANCELLED")
+        )
+    for _ in range(2):
+        await app.call(lambda h: h.status.handle(buyer, order_id, "CANCELLED"))
+    assert (await app.call(lambda h: h.place.handle(buyer, basket)))[1]["status"] == "CANCELLED"
+
+
+async def test_expire_unpaid(app, db, people, basket):
+    buyer, *_ = people
+    _, order = await app.call(lambda h: h.place.handle(buyer, basket))
+    async with db.sessions.begin() as s:
+        await s.execute(text("update orders set placed_at=now()-interval '10 min'"))
+        await s.execute(text("update jobs set due_at=now()"))
+    await app.runner.run_once("DEADLINES")
+    async with db.sessions() as s:
+        assert await s.scalar(text("select cancellation_reason from orders")) == "PAYMENT_TIMEOUT"

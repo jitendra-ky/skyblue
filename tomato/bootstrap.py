@@ -2,10 +2,15 @@ from functools import partial
 
 from tomato.adapters.postgres.identity import SqlIdentityRepository
 from tomato.adapters.postgres.job_queue import SqlJobQueue
+from tomato.adapters.postgres.orders import SqlOrderUnitOfWork
 from tomato.adapters.postgres.unit_of_work import transact
 from tomato.http.auth import JwtAuth
 from tomato.identity.handlers import CreateEvalActorsHandler
 from tomato.identity.rules import AccessRules
+from tomato.orders.effects import OrderEffects
+from tomato.orders.handlers import ChangeStatusHandler, PlaceOrderHandler
+from tomato.orders.job_handlers import CheckPaymentJobHandler, CheckRestaurantJobHandler
+from tomato.orders.rules import OrderRules, PricingRules
 from tomato.runner.runner import JobRunner
 
 
@@ -33,3 +38,12 @@ class Handlers:
         repo = SqlIdentityRepository(tx)
         self.auth = JwtAuth(settings, repo)
         self.eval = CreateEvalActorsHandler(repo, self.auth.issue, settings.eval_enabled)
+        orders = SqlOrderUnitOfWork(tx)
+        rules = OrderRules()
+        effects = OrderEffects(orders, rules, None, None, None)
+        self.place = PlaceOrderHandler(orders, PricingRules(), rules, self.access)
+        self.status = ChangeStatusHandler(orders, rules, effects, self.access)
+        self.jobs.update(
+            CheckPayment=CheckPaymentJobHandler(orders, effects),
+            CheckRestaurant=CheckRestaurantJobHandler(orders, effects),
+        )
