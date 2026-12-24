@@ -1,0 +1,49 @@
+import asyncio
+import os
+import sys
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy.engine import make_url
+
+from tomato.adapters.postgres.database import Database
+from tomato.config import Settings
+
+
+@pytest.fixture(scope="session")
+def anyio_backend():
+    return (
+        "asyncio",
+        {"loop_factory": asyncio.SelectorEventLoop} if sys.platform == "win32" else {},
+    )
+
+
+@pytest.fixture(scope="session")
+def settings():
+    url = os.environ.get(
+        "TEST_DATABASE_URL", "postgresql+psycopg://tomato:local@127.0.0.1:5432/tomato_test"
+    )
+    if not (make_url(url).database or "").endswith("_test"):
+        raise ValueError("TEST_DATABASE_URL must name an isolated *_test database")
+    config = Config("alembic.ini")
+    config.attributes["url"] = url
+    command.upgrade(config, "head")
+    return Settings(
+        _env_file=None,
+        database_url=url,
+        eval_enabled=True,
+        environment="test",
+        jwt_secret="test-only-" * 5,
+        webhook_secret="test-webhook",
+        openai_api_key=None,
+    )
+
+
+@pytest.fixture
+async def db(settings):
+    database = Database(settings.database_url)
+    try:
+        yield database
+    finally:
+        await database.close()

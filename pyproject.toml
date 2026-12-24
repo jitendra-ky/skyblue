@@ -1,0 +1,26 @@
+[project]
+name = "tomato-live"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi>=0.115,<1", "uvicorn[standard]>=0.34,<1",
+    "pydantic-settings>=2.7,<3", "sqlalchemy[asyncio]>=2.0.38,<2.1",
+    "psycopg[binary]>=3.2,<4", "geoalchemy2>=0.17,<1", "alembic>=1.14,<2",
+    "pyjwt>=2.10,<3", "httpx>=0.28,<1", "openai>=2,<3"
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1", "anyio>=4.8,<5", "psutil>=6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+extend-exclude = [".local"]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC"]
