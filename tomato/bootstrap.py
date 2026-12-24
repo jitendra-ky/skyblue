@@ -6,6 +6,7 @@ from tomato.adapters.postgres.job_queue import SqlJobQueue
 from tomato.adapters.postgres.orders import SqlOrderUnitOfWork
 from tomato.adapters.postgres.payments import SqlPaymentUnitOfWork
 from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
+from tomato.adapters.postgres.tracking import SqlOrderSnapshotReader, SqlTrackingUnitOfWork
 from tomato.adapters.postgres.unit_of_work import transact
 from tomato.dispatch.effects import OfferEffects
 from tomato.dispatch.handlers import AcceptOfferHandler, ListOffersHandler
@@ -20,7 +21,7 @@ from tomato.http.auth import JwtAuth
 from tomato.identity.handlers import CreateEvalActorsHandler
 from tomato.identity.rules import AccessRules
 from tomato.orders.effects import OrderEffects
-from tomato.orders.handlers import ChangeStatusHandler, PlaceOrderHandler
+from tomato.orders.handlers import ChangeStatusHandler, GetOrderHandler, PlaceOrderHandler
 from tomato.orders.job_handlers import CheckPaymentJobHandler, CheckRestaurantJobHandler
 from tomato.orders.rules import OrderRules, PricingRules
 from tomato.payments.handlers import PaymentEffects, ReceivePaymentHandler
@@ -28,12 +29,25 @@ from tomato.payments.rules import PaymentRules
 from tomato.riders.handlers import CheckPresenceJobHandler, ReportPositionHandler
 from tomato.riders.rules import RiderRules
 from tomato.runner.runner import JobRunner
+from tomato.tracking.handlers import SubscriptionHub, TrackOrderHandler
+from tomato.tracking.job_handlers import (
+    CheckFreshnessJobHandler,
+    CheckPickupJobHandler,
+    RefreshEtaJobHandler,
+)
+from tomato.tracking.rules import DistanceEstimator, TrackingRules
 
 
 class Application:
     def __init__(self, settings, db):
         self.settings = settings
         self.db = db
+        access = AccessRules()
+        rules = TrackingRules()
+        self.reader = SqlOrderSnapshotReader(db, rules, access)
+        self.get = GetOrderHandler(self.reader, access)
+        self.hub = SubscriptionHub(self.reader, rules)
+        self.track = TrackOrderHandler(self.reader, self.hub, access)
         self.runner = JobRunner(
             SqlJobQueue(db), partial(transact, db), lambda tx: self.bind(tx).jobs
         )
@@ -83,4 +97,10 @@ class Handlers:
             ExpireOffer=ExpireOfferJobHandler(dispatch, offers),
             WakeNearby=WakeNearbyJobHandler(dispatch, availability),
             CheckDispatchWait=CheckDispatchWaitJobHandler(dispatch, effects),
+        )
+        tracking = SqlTrackingUnitOfWork(tx)
+        self.jobs.update(
+            RefreshEta=RefreshEtaJobHandler(tracking, DistanceEstimator(), TrackingRules()),
+            CheckFreshness=CheckFreshnessJobHandler(tracking),
+            CheckPickup=CheckPickupJobHandler(tracking),
         )
