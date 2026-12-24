@@ -1,23 +1,28 @@
+from __future__ import annotations
+
 import time
 
 import jwt
 
+from tomato.config import Settings
 from tomato.identity.contracts import Principal
+from tomato.identity.handlers import IdentityRepository
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Role
 
 
 class JwtAuth:
-    def __init__(self, settings, repository):
+    def __init__(self, settings: Settings, repository: IdentityRepository) -> None:
         self.settings = settings
         self.repo = repository
 
-    def secret(self):
+    def secret(self) -> str:
         key = self.settings.jwt_secret
         if not key or len(key.get_secret_value().encode()) < 32:
             raise Refusal(503, "AUTH_UNAVAILABLE")
         return key.get_secret_value()
 
-    def issue(self, actor_id, role):
+    def issue(self, actor_id: int, role: str) -> str:
         now = int(time.time())
         return jwt.encode(
             {
@@ -33,7 +38,7 @@ class JwtAuth:
             algorithm="HS256",
         )
 
-    async def authenticate(self, token):
+    async def authenticate(self, token: str) -> Principal:
         try:
             claims = jwt.decode(
                 token,
@@ -55,4 +60,4 @@ class JwtAuth:
         actor = await self.repo.enabled_actor(uid)
         if not actor or actor["role"] != claims["role"]:
             raise Refusal(401, "INVALID_TOKEN")
-        return Principal(uid, actor["role"], claims["exp"])
+        return Principal(uid, Role(actor["role"]), claims["exp"])

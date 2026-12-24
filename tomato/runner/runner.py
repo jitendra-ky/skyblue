@@ -1,29 +1,43 @@
+from __future__ import annotations
+
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
+from tomato.adapters.postgres.unit_of_work import Transaction
 from tomato.runner.registry import QUEUES, validate
 from tomato.shared.exceptions import LostClaim
+from tomato.shared.types import Row
 
 log = logging.getLogger(__name__)
 
 
+class JobHandler(Protocol):
+    async def run(self, claim: Row) -> None: ...
+
+
 class JobQueue(Protocol):
-    async def claim_due(self, queue, limit): ...
-    async def guard(self, tx, claim): ...
-    async def finish(self, tx, claim): ...
-    async def fail(self, claim, code, permanent): ...
-    async def reconcile(self): ...
+    async def claim_due(self, queue: str, limit: int) -> list[Row]: ...
+    async def guard(self, tx: Transaction, claim: Row) -> None: ...
+    async def finish(self, tx: Transaction, claim: Row) -> None: ...
+    async def fail(self, claim: Row, code: str, permanent: bool) -> None: ...
+    async def reconcile(self) -> None: ...
 
 
 class JobRunner:
-    def __init__(self, queue: JobQueue, transaction, registry):
+    def __init__(
+        self,
+        queue: JobQueue,
+        transaction: Callable[[Callable[[Transaction], Awaitable[None]]], Awaitable[None]],
+        registry: Callable[[Transaction], dict[str, JobHandler]],
+    ) -> None:
         self.queue = queue
         self.transaction = transaction
         self.registry = registry
 
-    async def execute(self, claim):
-        async def apply(tx):
+    async def execute(self, claim: Row) -> None:
+        async def apply(tx: Transaction) -> None:
             await self.queue.guard(tx, claim)
             await self.registry(tx)[claim["kind"]].run(claim)
             await self.queue.finish(tx, claim)
@@ -41,13 +55,13 @@ class JobRunner:
         except LostClaim:
             return
 
-    async def run_once(self, name, limit=12):
+    async def run_once(self, name: str, limit: int = 12) -> int:
         batch = await self.queue.claim_due(name, limit)
         await asyncio.gather(*(self.execute(c) for c in batch))
         return len(batch)
 
-    async def serve(self):
-        async def poll(name):
+    async def serve(self) -> None:
+        async def poll(name: str | None) -> None:
             while True:
                 try:
                     if name is None:

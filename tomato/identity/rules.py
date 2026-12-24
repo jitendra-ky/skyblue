@@ -1,4 +1,8 @@
+from __future__ import annotations
+
+from tomato.identity.contracts import Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 ACTIONS = {
     "CUSTOMER": {"place", "read", "track", "ask", "CANCELLED"},
@@ -9,7 +13,7 @@ ACTIONS = {
 
 
 class AccessRules:
-    def authorize(self, principal, action, relation):
+    def authorize(self, principal: Principal, action: str, relation: Row) -> bool:
         if action not in ACTIONS.get(principal.role, ()):
             return False
         match principal.role:
@@ -25,7 +29,7 @@ class AccessRules:
                 return True
         return False
 
-    def require(self, principal, action, relation):
+    def require(self, principal: Principal, action: str, relation: Row) -> None:
         if action not in ACTIONS.get(principal.role, ()):
             raise Refusal(403, "FORBIDDEN")
         if not self.authorize(principal, action, relation):

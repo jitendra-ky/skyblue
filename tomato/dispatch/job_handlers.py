@@ -1,19 +1,26 @@
+from __future__ import annotations
+
 from datetime import timedelta
 
+from tomato.dispatch.effects import OfferEffects
 from tomato.orders.contracts import OrderChangeRecorder
+from tomato.riders.contracts import RiderAvailability
 from tomato.shared.exceptions import RetryTransaction
+from tomato.shared.types import Row
 
 from .ports import DispatchSearchUnitOfWork
 from .rules import OfferRules
 
 
 class FindRiderJobHandler:
-    def __init__(self, work: DispatchSearchUnitOfWork, rules: OfferRules, effects):
+    def __init__(
+        self, work: DispatchSearchUnitOfWork, rules: OfferRules, effects: OfferEffects
+    ) -> None:
         self.work = work
         self.rules = rules
         self.effects = effects
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         oid = claim["order_id"]
         initial = await self.work.search(oid)
         if not initial or initial["assigned"]:
@@ -51,11 +58,11 @@ class FindRiderJobHandler:
 
 
 class ExpireOfferJobHandler:
-    def __init__(self, work, effects):
+    def __init__(self, work: DispatchSearchUnitOfWork, effects: OfferEffects) -> None:
         self.work = work
         self.effects = effects
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         oid, i = claim["order_id"], claim["inputs"]["offer_id"]
         row = await self.work.lock_offer(oid, i)
         if not row:
@@ -67,11 +74,11 @@ class ExpireOfferJobHandler:
 
 
 class WakeNearbyJobHandler:
-    def __init__(self, work, availability):
+    def __init__(self, work: DispatchSearchUnitOfWork, availability: RiderAvailability) -> None:
         self.work = work
         self.availability = availability
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         rid = claim["rider_id"]
         rider, rows = await self.work.waiting(rid)
         if (
@@ -87,11 +94,11 @@ class WakeNearbyJobHandler:
 
 
 class CheckDispatchWaitJobHandler:
-    def __init__(self, work, changes: OrderChangeRecorder):
+    def __init__(self, work: DispatchSearchUnitOfWork, changes: OrderChangeRecorder) -> None:
         self.work = work
         self.changes = changes
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         oid = claim["order_id"]
         order = await self.work.search(oid, locked=True)
         if not order or order["assigned"] or order["alerted"]:

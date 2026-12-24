@@ -1,4 +1,11 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
+from tomato.adapters.postgres.unit_of_work import Transaction
 from tomato.shared.exceptions import RetryTransaction
+from tomato.shared.types import Row
 
 from .unit_of_work import SqlUnitOfWork
 
@@ -15,17 +22,17 @@ LEFT JOIN assignments accepted ON accepted.offer_id=i.id
 
 
 class SqlDispatchRepository(SqlUnitOfWork):
-    def __init__(self, tx, riders):
+    def __init__(self, tx: Transaction, riders: SqlRiderUnitOfWork) -> None:
         super().__init__(tx)
         self.riders = riders
 
-    async def current_offers(self, rider_id):
+    async def current_offers(self, rider_id: int) -> list[Row]:
         return await self.all(
             OFFER_FACTS + " WHERE i.rider_id=:rid AND i.state='OPEN' ORDER BY o.ready_at,i.id",
             rid=rider_id,
         )
 
-    async def search(self, oid, locked=False):
+    async def search(self, oid: int, locked: bool = False) -> Row | None:
         if locked:
             await self.execute("SELECT id FROM orders WHERE id=:oid FOR UPDATE", oid=oid)
         return await self.one(
@@ -38,7 +45,7 @@ class SqlDispatchRepository(SqlUnitOfWork):
             oid=oid,
         )
 
-    async def rank_nearby(self, oid):
+    async def rank_nearby(self, oid: int) -> Row | None:
         return await self.one(
             """SELECT r.id rider_id,r.active_load,r.capacity,p.received_at,
              p.online_epoch,p.online_epoch epoch,o.status,true in_range,a.enabled,statement_timestamp() observed
@@ -52,10 +59,10 @@ class SqlDispatchRepository(SqlUnitOfWork):
             oid=oid,
         )
 
-    async def lock_candidate(self, rid):
+    async def lock_candidate(self, rid: int) -> None:
         await self.riders.lock_rider(rid)
 
-    async def issue(self, oid, candidate):
+    async def issue(self, oid: int, candidate: Row) -> Row:
         row = await self.one(
             """WITH tick AS MATERIALIZED (SELECT clock_timestamp() ts),
            ready AS (UPDATE orders SET next_search_at=NULL WHERE id=:oid RETURNING search_round)
@@ -71,7 +78,7 @@ class SqlDispatchRepository(SqlUnitOfWork):
             raise RetryTransaction()
         return row
 
-    async def retry_at(self, oid, due, empty=False):
+    async def retry_at(self, oid: int, due: datetime, empty: bool = False) -> None:
         row = await self.one(
             """UPDATE orders SET next_search_at=:due,search_round=search_round+:step
            WHERE id=:oid AND status='READY' AND NOT EXISTS(SELECT FROM assignments WHERE order_id=:oid AND ended_at IS NULL)
@@ -87,7 +94,7 @@ class SqlDispatchRepository(SqlUnitOfWork):
                     oid, "NO_ELIGIBLE_RIDER", row["ts"], facts={"round": row["search_round"] - 1}
                 )
 
-    async def waiting(self, rid):
+    async def waiting(self, rid: int) -> tuple[Row | None, list[Row]]:
         rider = await self.one(
             """SELECT capacity,active_load,received_at,clock_timestamp() observed FROM riders r
             JOIN rider_positions p ON p.rider_id=r.id JOIN actors a ON a.id=r.id
@@ -110,7 +117,7 @@ class SqlDispatchRepository(SqlUnitOfWork):
         )
         return rider, sorted(rows, key=lambda r: (r["ready_at"], r["id"]))
 
-    async def lock_offer(self, oid, offer_id):
+    async def lock_offer(self, oid: int, offer_id: int) -> Row | None:
         await self.execute("SELECT id FROM orders WHERE id=:oid FOR UPDATE", oid=oid)
         return await self.one(
             """SELECT expires_at FROM offers WHERE id=:i AND order_id=:oid AND state='OPEN' FOR UPDATE""",
@@ -118,7 +125,7 @@ class SqlDispatchRepository(SqlUnitOfWork):
             oid=oid,
         )
 
-    async def close(self, offer_id, reason):
+    async def close(self, offer_id: int, reason: str) -> Row | None:
         return await self.one(
             """WITH tick AS MATERIALIZED (SELECT clock_timestamp() ts)
             UPDATE offers SET closed_at=ts,state=CASE WHEN expires_at<=ts THEN 'EXPIRED' ELSE 'WITHDRAWN' END,
@@ -127,16 +134,16 @@ class SqlDispatchRepository(SqlUnitOfWork):
             reason=reason,
         )
 
-    async def release_assignment(self, assignment, reason):
+    async def release_assignment(self, assignment: int, reason: str) -> int | None:
         row = await self.one(
             """UPDATE assignments SET ended_at=clock_timestamp(),end_reason=:reason
             WHERE offer_id=:i AND ended_at IS NULL RETURNING rider_id""",
             i=assignment,
             reason=reason,
         )
-        return row and row["rider_id"]
+        return row["rider_id"] if row else None
 
-    async def route_changed(self, rid):
+    async def route_changed(self, rid: int) -> None:
         active = await self.all(
             """SELECT order_id,offer_id,assigned_at FROM assignments
             WHERE rider_id=:rid AND ended_at IS NULL ORDER BY order_id""",
@@ -156,7 +163,7 @@ class SqlDispatchRepository(SqlUnitOfWork):
 
 
 class SqlOfferAcceptanceUnitOfWork(SqlDispatchRepository):
-    async def lock_scope(self, rider_id, offer_id):
+    async def lock_scope(self, rider_id: int, offer_id: int) -> tuple[Row | None, list[int]]:
         await self.riders.lock_rider(rider_id)
         offers, _ = await self.riders.affected(rider_id)
         row = await self.one(
@@ -164,7 +171,7 @@ class SqlOfferAcceptanceUnitOfWork(SqlDispatchRepository):
         )
         return row, [o["id"] for o in offers if o["id"] != offer_id]
 
-    async def accept_if_live(self, facts):
+    async def accept_if_live(self, facts: Row) -> datetime | None:
         row = await self.one(
             """WITH tick AS MATERIALIZED (SELECT clock_timestamp() ts),
             accepted AS (UPDATE offers SET state='ACCEPTED',closed_at=ts FROM tick

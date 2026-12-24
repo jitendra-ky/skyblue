@@ -30,9 +30,9 @@ class BedrockAdapter:
         from langchain_aws import ChatBedrockConverse
 
         self.chat = ChatBedrockConverse(
-            model=settings.support_model,
+            model_id=settings.support_model,
             region_name=settings.aws_region,
-            api_key=settings.aws_bearer_token_bedrock,
+            bedrock_api_key=settings.aws_bearer_token_bedrock,
             temperature=0,
             max_tokens=160,
             client=runtime,

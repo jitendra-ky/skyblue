@@ -1,10 +1,15 @@
+from __future__ import annotations
+
+from datetime import datetime
+
 from tomato.shared.exceptions import RetryTransaction
+from tomato.shared.types import Row
 
 from .unit_of_work import SqlUnitOfWork
 
 
 class SqlOrderUnitOfWork(SqlUnitOfWork):
-    async def find_by_key(self, uid, key):
+    async def find_by_key(self, uid: int, key: str) -> Row | None:
         # Serialize even the miss/invalid quote path before reading a menu. Collisions only delay.
         await self.execute(
             "SELECT pg_advisory_xact_lock(hashtextextended(:key,:uid))", key=key, uid=uid
@@ -16,7 +21,9 @@ class SqlOrderUnitOfWork(SqlUnitOfWork):
             key=key,
         )
 
-    async def menu_snapshot(self, kitchen, ids):
+    async def menu_snapshot(
+        self, kitchen: int, ids: list[int]
+    ) -> tuple[str | None, dict[int, Row]]:
         rows = await self.all(
             """SELECT m.id,m.name,m.restaurant_id,m.price_minor,m.available,
             ST_AsEWKT(r.pickup::geometry) as frozen FROM restaurants r JOIN menu_items m ON m.restaurant_id=r.id
@@ -26,10 +33,10 @@ class SqlOrderUnitOfWork(SqlUnitOfWork):
         )
         return rows[0]["frozen"] if rows else None, {m["id"]: m for m in rows}
 
-    async def save(self, order, items):
+    async def save(self, order: Row, items: list[Row]) -> Row:
         import json
 
-        result = await self.one(
+        result = await self.required(
             """INSERT INTO orders(customer_id,restaurant_id,idempotency_key,
           request_fingerprint,total_minor,currency,pickup,dropoff)
           VALUES(:customer,:kitchen,:key,:fp,:total,'USD',ST_GeogFromText(:pickup),ST_SetSRID(ST_MakePoint(:lng,:lat),4326))
@@ -46,7 +53,7 @@ class SqlOrderUnitOfWork(SqlUnitOfWork):
         )
         return result
 
-    async def lock_order(self, order_id):
+    async def lock_order(self, order_id: int) -> Row | None:
         # A release also changes the other orders sharing this rider's route.
         rider = await self.one(
             """SELECT r.id FROM riders r JOIN assignments a ON r.id=a.rider_id
@@ -75,7 +82,7 @@ class SqlOrderUnitOfWork(SqlUnitOfWork):
             raise RetryTransaction()
         return f
 
-    async def replay(self, oid, uid, target, reason):
+    async def replay(self, oid: int, uid: int, target: str, reason: str | None) -> Row | None:
         return await self.one(
             """SELECT id FROM order_events WHERE order_id=:oid AND actor_id=:uid
             AND event_type=:target AND facts->>'reason' IS NOT DISTINCT FROM CAST(:reason AS text) LIMIT 1""",
@@ -85,7 +92,9 @@ class SqlOrderUnitOfWork(SqlUnitOfWork):
             reason=reason,
         )
 
-    async def apply_transition(self, facts, target, reason, cutoff):
+    async def apply_transition(
+        self, facts: Row, target: str, reason: str | None, cutoff: datetime | None
+    ) -> Row | None:
         column = {
             "ACCEPTED": "accepted_at",
             "READY": "ready_at",

@@ -1,13 +1,21 @@
+from __future__ import annotations
+
 import pytest
 from sqlalchemy import text
 
 from tests.helpers import offers, ping, ready
+from tomato.adapters.postgres.database import Database
+from tomato.bootstrap import Application
+from tomato.identity.contracts import Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 pytestmark = pytest.mark.anyio
 
 
-async def test_expiry_replacement_and_delivery(app, db, people, basket):
+async def test_expiry_replacement_and_delivery(
+    app: Application, db: Database, people: list[Principal], basket: Row
+) -> None:
     buyer, kitchen, first, second = people
     await ping(app, first)
     await ping(app, second, 77.01)
@@ -24,7 +32,7 @@ async def test_expiry_replacement_and_delivery(app, db, people, basket):
     await app.runner.run_once("DISPATCH")
     (replacement,) = await offers(app, second)
 
-    async def accept():
+    async def accept() -> Row | Refusal:
         return await app.call(lambda h: h.accept.handle(second, second.id, replacement))
 
     result = await accept()
@@ -37,7 +45,9 @@ async def test_expiry_replacement_and_delivery(app, db, people, basket):
         assert await s.scalar(text("select count(*) from assignments")) == 1
 
 
-async def test_wake_movement_and_wait(app, db, people, basket):
+async def test_wake_movement_and_wait(
+    app: Application, db: Database, people: list[Principal], basket: Row
+) -> None:
     _, _, first, second = people
     await ready(app, people, basket)
     await app.runner.run_once("DISPATCH")

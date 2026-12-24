@@ -1,15 +1,19 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import math
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+from tomato.identity.contracts import Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Quote, Row
 
 
 class PricingRules:
-    def normalize_lines(self, lines):
-        counts = Counter()
+    def normalize_lines(self, lines: list[Row]) -> list[tuple[int, int]]:
+        counts: Counter[int] = Counter()
         if not lines:
             raise Refusal(422, "EMPTY_BASKET")
         for line in lines:
@@ -27,7 +31,7 @@ class PricingRules:
                 raise Refusal(422, "QUANTITY_OVERFLOW")
         return sorted(counts.items())
 
-    def fingerprint(self, kitchen, lines, point):
+    def fingerprint(self, kitchen: int, lines: list[tuple[int, int]], point: Row) -> str:
         coords = []
         for field, limit in (("lat", 90), ("lng", 180)):
             v = point[field]
@@ -36,7 +40,7 @@ class PricingRules:
             coords.append(float(v) or 0.0)
         return hashlib.sha256(json.dumps([kitchen, lines, coords]).encode()).hexdigest()
 
-    def quote(self, kitchen, menu, lines):
+    def quote(self, kitchen: int, menu: dict[int, Row], lines: list[tuple[int, int]]) -> Quote:
         items = []
         total = 0
         for item, qty in lines:
@@ -52,24 +56,26 @@ class PricingRules:
             )
         if not 0 < total < 2**63:
             raise Refusal(422, "INVALID_TOTAL")
-        return total, items
+        return Quote(total, items)
 
 
 class OrderRules:
-    def pending_deadline(self, facts):
+    def pending_deadline(self, facts: Row) -> datetime | None:
         if facts["status"] == "PLACED":
             if facts.get("paid_at"):
                 return facts["paid_at"] + timedelta(minutes=5)
             return facts["placed_at"] + timedelta(minutes=10)
         return None
 
-    def due_reason(self, facts, now):
+    def due_reason(self, facts: Row, now: datetime) -> str | None:
         due = self.pending_deadline(facts)
         if due and now >= due:
             return "RESTAURANT_TIMEOUT" if facts.get("paid_at") else "PAYMENT_TIMEOUT"
         return None
 
-    def transition(self, facts, target, principal, reason):
+    def transition(
+        self, facts: Row, target: str, principal: Principal, reason: str | None
+    ) -> str | None:
         current = facts["status"]
         if target == "CANCELLED":
             allowed = {

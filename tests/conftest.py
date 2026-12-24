@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import asyncio
 import os
 import sys
+from collections.abc import AsyncGenerator
 
 import pytest
 from alembic import command
@@ -8,11 +11,14 @@ from alembic.config import Config
 from sqlalchemy.engine import make_url
 
 from tomato.adapters.postgres.database import Database
+from tomato.bootstrap import Application
 from tomato.config import Settings
+from tomato.identity.contracts import Principal
+from tomato.shared.types import Role, Row
 
 
 @pytest.fixture(scope="session")
-def anyio_backend():
+def anyio_backend() -> tuple[str, Row]:
     return (
         "asyncio",
         {"loop_factory": asyncio.SelectorEventLoop} if sys.platform == "win32" else {},
@@ -20,7 +26,7 @@ def anyio_backend():
 
 
 @pytest.fixture(scope="session")
-def settings():
+def settings() -> Settings:
     url = os.environ.get(
         "TEST_DATABASE_URL", "postgresql+psycopg://tomato:local@127.0.0.1:5432/tomato_test"
     )
@@ -41,7 +47,7 @@ def settings():
 
 
 @pytest.fixture
-async def db(settings):
+async def db(settings: Settings) -> AsyncGenerator[Database, None]:
     database = Database(settings.database_url)
     try:
         from sqlalchemy import text
@@ -54,14 +60,14 @@ async def db(settings):
 
 
 @pytest.fixture
-def app(db, settings):
+def app(db: Database, settings: Settings) -> Application:
     from tomato.bootstrap import Application
 
     return Application(settings, db)
 
 
 @pytest.fixture
-async def profiles(app):
+async def profiles(app: Application) -> Row:
     return await app.call(
         lambda h: h.eval.handle(
             dict(customers=2, riders=2, restaurants=2, rider_capacity=2, near=dict(lat=12, lng=77))
@@ -70,17 +76,17 @@ async def profiles(app):
 
 
 @pytest.fixture
-def people(profiles):
+def people(profiles: Row) -> list[Principal]:
     from tomato.identity.contracts import Principal
 
     return [
-        Principal(int(profiles[group][i]["id"]), group[:-1].upper())
+        Principal(int(profiles[group][i]["id"]), Role(group[:-1].upper()))
         for group, i in (("customers", 0), ("restaurants", 0), ("riders", 0), ("riders", 1))
     ]
 
 
 @pytest.fixture
-def basket(people):
+def basket(people: list[Principal]) -> Row:
     kitchen = people[1].id
     return dict(
         restaurant_id=kitchen,

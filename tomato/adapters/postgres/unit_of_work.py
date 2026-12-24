@@ -1,22 +1,29 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import random
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import Result, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tomato.adapters.postgres.database import Database
 from tomato.runner.registry import Job
 from tomato.shared.exceptions import Refusal, RetryTransaction
+from tomato.shared.types import Row
 
 
 @dataclass
 class Transaction:
     session: AsyncSession
-    pending: dict = field(default_factory=dict)
+    pending: dict[tuple[str, str], Row] = field(default_factory=dict)
 
-    async def flush(self):
+    async def flush(self) -> None:
         if not self.pending:
             return
         await self.session.execute(
@@ -35,23 +42,26 @@ class Transaction:
 
 
 class SqlUnitOfWork:
-    def __init__(self, tx: Transaction):
+    def __init__(self, tx: Transaction) -> None:
         self.tx = tx
 
-    async def execute(self, sql, **values):
+    async def execute(self, sql: str, **values: object) -> Result[Any]:
         return await self.tx.session.execute(text(sql), values)
 
-    async def one(self, sql, **values):
+    async def one(self, sql: str, **values: object) -> Row | None:
         row = (await self.execute(sql, **values)).mappings().one_or_none()
         return dict(row) if row is not None else None
 
-    async def all(self, sql, **values):
+    async def required(self, sql: str, **values: object) -> Row:
+        return dict((await self.execute(sql, **values)).mappings().one())
+
+    async def all(self, sql: str, **values: object) -> list[Row]:
         return [dict(row) for row in (await self.execute(sql, **values)).mappings()]
 
-    async def now(self):
+    async def now(self) -> datetime:
         return await self.tx.session.scalar(text("select clock_timestamp()"))
 
-    def schedule(self, kind, target, due=None, **inputs):
+    def schedule(self, kind: str, target: int, due: datetime | None = None, **inputs: int) -> None:
         row = Job(kind, target, due, inputs).row()
         key = row["queue"], row["work_key"]
         previous = self.tx.pending.get(key)
@@ -60,9 +70,18 @@ class SqlUnitOfWork:
             row["due_at"] = min(before, due) if before and due else None
         self.tx.pending[key] = row
 
-    async def change(self, order_id, event, at, actor=None, facts=None, *, initial=False):
+    async def change(
+        self,
+        order_id: int,
+        event: str,
+        at: datetime,
+        actor: int | None = None,
+        facts: Row | None = None,
+        *,
+        initial: bool = False,
+    ) -> int:
         # One material revision and its evidence are committed with the business write.
-        result = await self.one(
+        result = await self.required(
             """
           WITH changed AS (
             UPDATE orders SET revision=revision+:bump WHERE id=:oid RETURNING revision
@@ -80,7 +99,7 @@ class SqlUnitOfWork:
         return result["revision"]
 
 
-async def transact(db, operation):
+async def transact[T](db: Database, operation: Callable[[Transaction], Awaitable[T]]) -> T:
     for attempt in range(3):
         try:
             async with db.sessions.begin() as session:
@@ -100,3 +119,4 @@ async def transact(db, operation):
             if attempt == 2:
                 raise Refusal(503, "RETRY_TRANSACTION") from exc
             await asyncio.sleep(random.uniform(0.002, 0.02) * (attempt + 1))
+    raise Refusal(503, "RETRY_TRANSACTION")

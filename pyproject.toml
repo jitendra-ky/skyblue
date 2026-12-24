@@ -16,7 +16,14 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "ruff>=0.11,<1", "anyio>=4.8,<5", "psutil>=6"]
+dev = [
+    "pytest>=8,<10",
+    "ruff>=0.11,<1",
+    "anyio>=4.8,<5",
+    "psutil>=6",
+    "mypy>=1.16,<2",
+    "types-psutil>=7.2.2.20261223",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -29,4 +36,21 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC"]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "ASYNC", "ANN", "RUF100", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["T201"]
+
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+python_version = "3.12"
+files = ["tomato", "scripts", "tests","migrations"]
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = ["botocore.*","boto3.*"]
+ignore_missing_imports = true

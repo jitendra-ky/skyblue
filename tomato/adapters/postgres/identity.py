@@ -1,11 +1,14 @@
+from __future__ import annotations
+
 from tomato.adapters.postgres.unit_of_work import SqlUnitOfWork
+from tomato.shared.types import Row
 
 
 class SqlIdentityRepository(SqlUnitOfWork):
-    async def enabled_actor(self, actor_id):
+    async def enabled_actor(self, actor_id: int) -> Row | None:
         return await self.one("SELECT id,role FROM actors WHERE enabled AND id=:uid", uid=actor_id)
 
-    async def create_profiles(self, request):
+    async def create_profiles(self, request: Row) -> Row:
         groups = {}
         for group in ("riders", "restaurants", "customers"):
             rows = await self.all(

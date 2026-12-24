@@ -1,12 +1,14 @@
+from __future__ import annotations
+
 from datetime import UTC, datetime, timedelta
 
 from tomato.support.rules import DelayRules, wording
 
 
-def test_order_101():
+def test_order_101() -> None:
     t = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
-    def at(minutes):
+    def at(minutes: int) -> datetime:
         return t + timedelta(minutes=minutes)
 
     f = dict(

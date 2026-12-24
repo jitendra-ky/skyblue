@@ -1,24 +1,28 @@
+from __future__ import annotations
+
 import asyncio
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Protocol
 
 from tomato.identity.contracts import Authorizer, Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 from .contracts import OrderSnapshotReader
 from .rules import TERMINAL, TrackingRules
 
 
 class OrderStreamReader(Protocol):
-    async def changed_views(self, cursors: dict[int, int]) -> dict: ...
+    async def changed_views(self, cursors: dict[int, int]) -> dict[int, Row | None]: ...
 
 
-def utcnow():
+def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def cursor(view):
+def cursor(view: Row) -> tuple[int, int]:
     # Each threshold is monotonic even if the ETA passes during GPS silence.
     phase = {"LAST_KNOWN": 2, "UNAVAILABLE": 3}.get(view["freshness"], 0)
     if view["eta_unavailable_reason"] in {"PICKUP_OVERDUE", "ESTIMATE_ELAPSED"} and not phase:
@@ -29,47 +33,54 @@ def cursor(view):
 @dataclass(eq=False)
 class Subscription:
     principal: Principal
-    facts: dict
-    last: tuple
+    facts: Row
+    last: tuple[int, int]
     queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(1))
 
-    def replace(self, value):
+    def replace(self, value: Row | None) -> None:
         if self.queue.full():
             self.queue.get_nowait()
         self.queue.put_nowait(value)
 
 
 class SubscriptionHub:
-    def __init__(self, reader: OrderStreamReader, rules: TrackingRules, clock=utcnow):
+    def __init__(
+        self,
+        reader: OrderStreamReader,
+        rules: TrackingRules,
+        clock: Callable[[], datetime] = utcnow,
+    ) -> None:
         self.reader = reader
         self.rules = rules
         self.clock = clock
-        self.subscribers = set()
+        self.subscribers: set[Subscription] = set()
         self.wake = asyncio.Event()
 
-    def subscribe(self, principal, facts, last):
+    def subscribe(self, principal: Principal, facts: Row, last: tuple[int, int]) -> Subscription:
         sub = Subscription(principal, facts, last)
         self.subscribers.add(sub)
         self.wake.set()
         return sub
 
-    def unsubscribe(self, sub):
+    def unsubscribe(self, sub: Subscription) -> None:
         self.subscribers.discard(sub)
 
-    def authorized(self, sub):
+    def authorized(self, sub: Subscription) -> bool:
         p = sub.principal
         return p.id == sub.facts["customer_id"] and (
             not p.expires or self.clock().timestamp() < p.expires
         )
 
-    async def tick(self):
+    async def tick(self) -> None:
         batch = tuple(self.subscribers)
         if not batch:
             return
-        cursors = {}
+        cursors: dict[int, int] = {}
         for sub in batch:
-            f = sub.facts
-            cursors[f["id"]] = min(cursors.get(f["id"], f["revision"]), f["revision"])
+            previous = sub.facts
+            cursors[previous["id"]] = min(
+                cursors.get(previous["id"], previous["revision"]), previous["revision"]
+            )
         try:
             changes = await self.reader.changed_views(cursors)
         except Exception:
@@ -89,7 +100,7 @@ class SubscriptionHub:
             if f["status"] in TERMINAL:
                 self.unsubscribe(sub)
 
-    async def serve(self):
+    async def serve(self) -> None:
         while True:
             self.wake.clear()
             await self.tick()
@@ -98,7 +109,7 @@ class SubscriptionHub:
             except TimeoutError:
                 pass
 
-    async def stream(self, principal, facts):
+    async def stream(self, principal: Principal, facts: Row) -> AsyncGenerator[Row | None, None]:
         view = self.rules.project(facts, self.clock())
         if facts["status"] in TERMINAL:
             yield view
@@ -128,12 +139,14 @@ class SubscriptionHub:
 
 
 class TrackOrderHandler:
-    def __init__(self, reader: OrderSnapshotReader, hub: SubscriptionHub, access: Authorizer):
+    def __init__(
+        self, reader: OrderSnapshotReader, hub: SubscriptionHub, access: Authorizer
+    ) -> None:
         self.reader = reader
         self.hub = hub
         self.access = access
 
-    async def handle(self, principal, order_id):
+    async def handle(self, principal: Principal, order_id: int) -> AsyncGenerator[Row | None, None]:
         if principal.role != "CUSTOMER":
             raise Refusal(403, "FORBIDDEN")
         view = await self.reader.read_snapshot(principal, order_id)

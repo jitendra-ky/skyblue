@@ -1,21 +1,24 @@
+from __future__ import annotations
+
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import Row
 
 
 class RiderRules:
-    def is_online(self, position, now):
+    def is_online(self, position: Row | None, now: datetime) -> bool:
         return bool(
             position
             and position.get("received_at")
             and now - position["received_at"] < timedelta(seconds=60)
         )
 
-    def has_slot(self, rider):
+    def has_slot(self, rider: Row) -> bool:
         return rider["active_load"] < rider["capacity"]
 
-    def accept_sample(self, old, ping, now):
+    def accept_sample(self, old: Row | None, ping: Row, now: datetime) -> Row | None:
         for k, bound in (("lat", 90), ("lng", 180)):
             if (
                 type(ping[k]) not in (float, int)

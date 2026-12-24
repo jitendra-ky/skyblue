@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 from datetime import timedelta
 
-from tomato.identity.contracts import Authorizer
+from tomato.identity.contracts import Authorizer, Principal
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import GeoPoint, PlaceOrderCommand, Row
 from tomato.tracking.contracts import OrderSnapshotReader
 
 from .effects import OrderEffects
@@ -9,27 +12,33 @@ from .ports import OrderUnitOfWork
 from .rules import OrderRules, PricingRules
 
 
-def receipt(row):
+def receipt(row: Row) -> Row:
     return dict(id=str(row["id"]), status=row["status"], total=row["total_minor"])
 
 
 class PlaceOrderHandler:
     def __init__(
         self, work: OrderUnitOfWork, pricing: PricingRules, rules: OrderRules, access: Authorizer
-    ):
+    ) -> None:
         self.work = work
         self.pricing = pricing
         self.rules = rules
         self.access = access
 
-    async def handle(self, principal, command):
+    async def handle(self, principal: Principal, command: Row) -> tuple[int, Row]:
         self.access.require(principal, "place", {"customer_id": principal.id})
-        key = command["key"]
+        checkout = PlaceOrderCommand(
+            command["restaurant_id"],
+            command["key"],
+            command["items"],
+            GeoPoint(**command["dropoff"]),
+        )
+        key = checkout.key
         if not key.strip() or len(key) > 256:
             raise Refusal(400, "INVALID_KEY")
-        lines = self.pricing.normalize_lines(command["items"])
-        kitchen = command["restaurant_id"]
-        point = command["dropoff"]
+        lines = self.pricing.normalize_lines(checkout.items)
+        kitchen = checkout.restaurant_id
+        point = {"lat": checkout.dropoff.lat, "lng": checkout.dropoff.lng}
         fingerprint = self.pricing.fingerprint(kitchen, lines, point)
         previous = await self.work.find_by_key(principal.id, key)
         if previous:
@@ -37,18 +46,18 @@ class PlaceOrderHandler:
                 raise Refusal(409, "IDEMPOTENCY_CONFLICT")
             return 200, receipt(previous)
         pickup, menu = await self.work.menu_snapshot(kitchen, [k for k, _ in lines])
-        total, items = self.pricing.quote(kitchen, menu, lines)
+        quote = self.pricing.quote(kitchen, menu, lines)
         order = await self.work.save(
             dict(
                 customer=principal.id,
                 kitchen=kitchen,
                 key=key,
                 fp=fingerprint,
-                total=total,
+                total=quote.total_minor,
                 pickup=pickup,
                 **point,
             ),
-            items,
+            quote.items,
         )
         await self.work.change(
             order["id"], "PLACED", order["placed_at"], principal.id, initial=True
@@ -60,13 +69,15 @@ class PlaceOrderHandler:
 class ChangeStatusHandler:
     def __init__(
         self, work: OrderUnitOfWork, rules: OrderRules, effects: OrderEffects, access: Authorizer
-    ):
+    ) -> None:
         self.work = work
         self.rules = rules
         self.effects = effects
         self.access = access
 
-    async def handle(self, principal, order_id, target, reason=None):
+    async def handle(
+        self, principal: Principal, order_id: int, target: str, reason: str | None = None
+    ) -> Row | Refusal:
         f = await self.work.lock_order(order_id)
         if not f:
             raise Refusal(404, "NOT_FOUND")
@@ -103,11 +114,11 @@ class ChangeStatusHandler:
 
 
 class GetOrderHandler:
-    def __init__(self, reader: OrderSnapshotReader, access: Authorizer):
+    def __init__(self, reader: OrderSnapshotReader, access: Authorizer) -> None:
         self.reader = reader
         self.access = access
 
-    async def handle(self, principal, order_id):
+    async def handle(self, principal: Principal, order_id: int) -> Row:
         view = await self.reader.read_snapshot(principal, order_id)
         self.access.require(principal, "read", view["relation"])
         return view["public"]

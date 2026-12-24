@@ -1,13 +1,18 @@
+from __future__ import annotations
+
+from typing import Any
+
 import pytest
-from sqlalchemy import text
+from sqlalchemy import Result, text
 from sqlalchemy.exc import IntegrityError
 
+from tomato.adapters.postgres.database import Database
 from tomato.adapters.postgres.models_v1 import metadata
 
 pytestmark = pytest.mark.anyio
 
 
-async def test_schema(db):
+async def test_schema(db: Database) -> None:
     assert len(metadata.tables) == 16
     async with db.sessions() as s:
         assert await s.scalar(text("select postgis_version()"))
@@ -28,13 +33,13 @@ async def test_schema(db):
         )
 
 
-async def test_integrity(db):
+async def test_integrity(db: Database) -> None:
     async with db.sessions() as s:
 
-        async def execute(stmt):
+        async def execute(stmt: str) -> Result[Any]:
             return await s.execute(text(stmt))
 
-        async def reject(stmt):
+        async def reject(stmt: str) -> None:
             with pytest.raises(IntegrityError):
                 async with s.begin_nested():
                     await execute(stmt)

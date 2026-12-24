@@ -1,23 +1,30 @@
-from datetime import timedelta
+from __future__ import annotations
+
+from datetime import datetime, timedelta
 from typing import Protocol
 
+from tomato.shared.types import Row
 from tomato.shared.unit_of_work import UnitOfWork
 
 from .rules import EtaEstimator, TrackingRules
 
 
 class TrackingUnitOfWork(UnitOfWork, Protocol):
-    async def inputs(self, oid): ...
-    async def save_if_current(self, facts, estimate, reason): ...
+    async def inputs(self, oid: int) -> Row | None: ...
+    async def save_if_current(
+        self, facts: Row, estimate: tuple[datetime, datetime | None] | None, reason: str | None
+    ) -> bool: ...
 
 
 class RefreshEtaJobHandler:
-    def __init__(self, work: TrackingUnitOfWork, estimator: EtaEstimator, rules: TrackingRules):
+    def __init__(
+        self, work: TrackingUnitOfWork, estimator: EtaEstimator, rules: TrackingRules
+    ) -> None:
         self.work = work
         self.estimator = estimator
         self.rules = rules
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         f = await self.work.inputs(claim["order_id"])
         if not f or not f["offer_id"]:
             return
@@ -35,10 +42,10 @@ class RefreshEtaJobHandler:
 
 
 class CheckFreshnessJobHandler:
-    def __init__(self, work):
+    def __init__(self, work: TrackingUnitOfWork) -> None:
         self.work = work
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         args = claim["inputs"]
         f = await self.work.inputs(claim["order_id"])
         if (
@@ -61,10 +68,10 @@ class CheckFreshnessJobHandler:
 
 
 class CheckPickupJobHandler:
-    def __init__(self, work):
+    def __init__(self, work: TrackingUnitOfWork) -> None:
         self.work = work
 
-    async def run(self, claim):
+    async def run(self, claim: Row) -> None:
         f = await self.work.inputs(claim["order_id"])
         if (
             not f

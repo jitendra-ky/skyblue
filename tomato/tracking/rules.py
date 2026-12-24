@@ -1,11 +1,15 @@
+from __future__ import annotations
+
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Protocol
+
+from tomato.shared.types import Row
 
 TERMINAL = {"CANCELLED", "DELIVERED"}
 
 
-def progress(f):
+def progress(f: Row) -> str:
     if f["status"] == "PLACED":
         return "WAITING_FOR_RESTAURANT" if f["paid_at"] else "AWAITING_PAYMENT"
     if f["status"] == "READY":
@@ -14,8 +18,8 @@ def progress(f):
 
 
 class TrackingRules:
-    def visible_tracking(self, f, as_of):
-        live = dict(
+    def visible_tracking(self, f: Row, as_of: datetime) -> Row:
+        live: Row = dict(
             position=None, eta=None, estimated_at=None, freshness=None, eta_unavailable_reason=None
         )
         if not f.get("offer_id") or f["status"] in TERMINAL:
@@ -52,7 +56,7 @@ class TrackingRules:
             return live | dict(eta_unavailable_reason="ESTIMATE_ELAPSED")
         return live | dict(eta=f["current_eta"], estimated_at=f["estimated_at"])
 
-    def project(self, f, as_of):
+    def project(self, f: Row, as_of: datetime) -> Row:
         return dict(
             id=str(f["id"]),
             status=f["status"],
@@ -65,16 +69,16 @@ class TrackingRules:
 
 
 class EtaEstimator(Protocol):
-    def estimate(self, route, at): ...
+    def estimate(self, route: Row, at: datetime) -> tuple[datetime, datetime | None] | None: ...
 
 
 class DistanceEstimator:
-    def __init__(self, speed=18, factor=1.2, allowance=120):
+    def __init__(self, speed: float = 18, factor: float = 1.2, allowance: float = 120) -> None:
         self.speed = speed
         self.factor = factor
         self.allowance = allowance
 
-    def estimate(self, route, at):
+    def estimate(self, route: Row, at: datetime) -> tuple[datetime, datetime | None] | None:
         if self.speed <= 0 or self.factor <= 0 or route["active_load"] != 1:
             return None
         before = route["status"] == "READY"

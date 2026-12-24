@@ -1,22 +1,29 @@
+from __future__ import annotations
+
 import asyncio
 from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import text
 
+from tomato.adapters.postgres.database import Database
 from tomato.bootstrap import Application
+from tomato.identity.contracts import Principal
 from tomato.payments.types import VerifiedPaymentEvent
 from tomato.shared.exceptions import Refusal
+from tomato.shared.types import PaymentOutcome, Row
 
 pytestmark = pytest.mark.anyio
 
 
-async def test_concurrent_receipts(app, db, people, basket):
+async def test_concurrent_receipts(
+    app: Application, db: Database, people: list[Principal], basket: Row
+) -> None:
     buyer, kitchen, *_ = people
     _, row = await app.call(lambda h: h.place.handle(buyer, basket))
     oid = int(row["id"])
 
-    async def pay(key, amount=1500, order=oid):
+    async def pay(key: str, amount: int = 1500, order: int = oid) -> PaymentOutcome | Refusal:
         event = VerifiedPaymentEvent(key, order, amount, datetime.now(UTC))
         return await app.call(lambda h: h.pay.handle(event))
 
@@ -46,7 +53,9 @@ async def test_concurrent_receipts(app, db, people, basket):
         )
 
 
-async def test_superseded_timer_and_cancellation(app, db, people, basket):
+async def test_superseded_timer_and_cancellation(
+    app: Application, db: Database, people: list[Principal], basket: Row
+) -> None:
     buyer, kitchen, *_ = people
     _, row = await app.call(lambda h: h.place.handle(buyer, basket))
     oid = int(row["id"])
