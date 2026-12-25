@@ -16,6 +16,7 @@ def install_errors(app: FastAPI) -> None:
         return JSONResponse(
             {"error": {"code": exc.code, "message": exc.message, "request_id": uuid4().hex}},
             status_code=exc.status,
+            headers={"Retry-After": str(exc.retry_after)} if exc.retry_after is not None else None,
         )
 
     @app.exception_handler(RequestValidationError)

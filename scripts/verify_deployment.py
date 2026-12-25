@@ -35,7 +35,29 @@ async def frame(lines: AsyncIterator[str], status: OrderStatus, *, assigned: boo
     raise RuntimeError("SSE closed before " + status)
 
 
-async def verify(base: str) -> None:
+async def verify_support_limit(client: AsyncClient, customer: dict[str, str], oid: str) -> int:
+    """Check the default five-request burst with a full customer bucket."""
+
+    async def ask() -> Response:
+        return await client.post(
+            "/api/support/ask",
+            headers=customer,
+            json={"order_id": oid, "question": "Where is my order?"},
+        )
+
+    responses = await asyncio.gather(*(ask() for _ in range(6)))
+    check(sorted(r.status_code for r in responses) == [200] * 5 + [429], "support burst")
+    rejected = next(r for r in responses if r.status_code == 429)
+    check(rejected.json()["error"]["code"] == "RATE_LIMITED", "support limit error")
+    wait = int(rejected.headers["Retry-After"])
+    check(1 <= wait <= 10, "support retry delay")
+    check(data(await client.get("/api/orders/" + oid, headers=customer))["id"] == oid, "order read")
+    await asyncio.sleep(wait)
+    check(data(await ask())["order_id"] == oid, "support refill")
+    return wait
+
+
+async def verify(base: str, *, check_rate_limit: bool = False) -> None:
     url = URL(base)
     if (
         url.scheme != "https"
@@ -162,17 +184,21 @@ async def verify(base: str) -> None:
             reconnect.text.count("event: order") == 1 and '"status":"DELIVERED"' in reconnect.text,
             "reconnect",
         )
-        print(
-            json.dumps(
-                dict(
-                    order_id=oid,
-                    status=final["status"],
-                    routes=len(paths),
-                    sse="terminal and reconnect",
-                    poll_seconds=round(polled, 3),
-                )
-            )
+        summary: Row = dict(
+            order_id=oid,
+            status=final["status"],
+            routes=len(paths),
+            sse="terminal and reconnect",
+            poll_seconds=round(polled, 3),
         )
+        if check_rate_limit:
+            # Refill the one token used during pickup before testing a fresh burst.
+            await asyncio.sleep(10)
+            wait = await verify_support_limit(client, customer, oid)
+            summary["support_rate_limit"] = dict(
+                admitted=5, limited=1, retry_after=wait, refilled=True
+            )
+        print(json.dumps(summary))
 
 
 if __name__ == "__main__":
@@ -180,4 +206,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "origin", help="Creates one real synthetic delivery on this evaluation service"
     )
-    asyncio.run(verify(parser.parse_args().origin))
+    parser.add_argument(
+        "--check-rate-limit",
+        action="store_true",
+        help="Send seven extra support requests to check the default burst and refill",
+    )
+    args = parser.parse_args()
+    asyncio.run(verify(args.origin, check_rate_limit=args.check_rate_limit))

@@ -16,7 +16,7 @@ The brief fixes the routes and evaluator hooks. Webhook responses below are agre
 | `POST /api/riders/:id/offers/:offerId/accept` | [`AcceptOfferHandler`](modules/dispatch.md#accept-an-offer) | `200` with `offer_id`, `order_id` and original `assigned_at` |
 | `GET /api/orders/:id/track` | [`TrackOrderHandler`](modules/tracking.md#follow-an-order) | `200` with [SSE](#tracking-stream) |
 | `POST /api/payments/webhook` | [`ReceivePaymentHandler`](modules/payments.md#apply-a-payment) | [Receipt outcome](#payment-webhook) |
-| `POST /api/support/ask` | [`AskSupportHandler`](modules/support.md#answer-a-question) | `200` with [grounded answer](#support) |
+| `POST /api/support/ask` | [`AskSupportHandler`](modules/support.md#answer-a-question) | `200` with [grounded answer](#support) or `429` with `Retry-After` |
 | `POST /api/eval/actors` | [`CreateEvalActorsHandler`](modules/identity.md#create-evaluation-actors) | `200` with the [exact actor arrays](../problem_statement.md#required-contract) when enabled |
 
 Expose `/docs` and `/openapi.json`. FastAPI uses `{id}` for the brief's `:id`. Hide the evaluation route and its OpenAPI entry when disabled. When enabled, create matching profiles and a deterministic menu. Provision admins separately.
@@ -109,6 +109,8 @@ Map `eta` and `eta_unavailable_reason` to the [tracking fields](database_design.
 
 Require an explicit order reference and a nonempty question. Never pick the newest order on the user's behalf. Return `eta: null` when withheld. A missing delay explanation permits a factual status answer. If current order facts cannot be established, return `503`.
 
+After request validation and customer authentication, consume one token from the [support budget](database_design.md#rate_limit_buckets) before looking up an order. The default capacity is five with one token restored every ten seconds. On exhaustion return `429` with code `RATE_LIMITED` and `Retry-After` rounded up to a positive whole number of seconds. A denied request cannot invoke tools or the model. Missing credentials, disabled accounts, invalid bodies and disallowed roles do not spend tokens.
+
 ### Tool calls
 
 Bind the authorized actor and order on the server before contacting the model. Run required calls even when the model omits them. Treat questions and stored text as untrusted. Bound the call loop and keep model requests outside database transactions.
@@ -143,6 +145,6 @@ Use one envelope for validation and application errors.
 {"error":{"code":"OFFER_EXPIRED","message":"This offer has expired.","request_id":"req_42"}}
 ```
 
-`400` malformed request or missing key · `401` failed authentication · `403` disallowed role · `404` missing or out-of-scope resource · `409` conflict · `422` invalid value · `503` required dependency unavailable.
+`400` malformed request or missing key · `401` failed authentication · `403` disallowed role · `404` missing or out-of-scope resource · `409` conflict · `422` invalid value · `429` support budget exhausted · `503` required dependency unavailable.
 
 Once streaming begins, close failed connections and reauthorize on reconnect.

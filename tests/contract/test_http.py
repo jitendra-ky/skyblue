@@ -34,6 +34,14 @@ async def test_contract(client: AsyncClient, app: Application, settings: Setting
     assert (await client.get("/docs")).status_code == 200
     paths = (await client.get("/openapi.json")).json()["paths"]
     assert len(paths) == 10 and "/api/eval/actors" in paths
+    limited = {
+        path
+        for path, methods in paths.items()
+        if any("429" in method["responses"] for method in methods.values())
+    }
+    assert limited == {"/api/support/ask"}
+    refusal = paths["/api/support/ask"]["post"]["responses"]["429"]
+    assert refusal["headers"]["Retry-After"]["schema"]["minimum"] == 1
     people = (
         await client.post(
             "/api/eval/actors",

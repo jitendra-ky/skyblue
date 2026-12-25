@@ -1,6 +1,6 @@
 # Implementation Milestones
 
-Each milestone has its own feature branch, test record and merge into local `main`. See the [implementation record](#implementation-record) and [M12 validation report](validation.md) for results, earlier failed runs and outstanding external checks. See the [M13 deployment runbook](deployment.md) for the public evaluator. M14 remains out of scope.
+Each milestone has its own feature branch, test record and merge into local `main`. See the [implementation record](#implementation-record) and [M12 validation report](validation.md) for results, earlier failed runs and outstanding external checks. See the [deployment runbook](deployment.md) for the public evaluator and M14a rollout.
 
 ### M1 — Project Foundation
 - Set up directory structure, dependencies, configuration, Docker, linting and testing framework.
@@ -55,7 +55,8 @@ Each milestone has its own feature branch, test record and merge into local `mai
 - **Success criteria:** The deployed system passes an end-to-end order lifecycle test and all required evaluation hooks work.
 
 ### M14 — Bonus Features *(Optional)*
-- Implement batching, surge-aware assignment and rate limiting.
+- M14a implements [support rate limiting](requirements/acceptance.md#m14a-support-rate-limiting) with a PostgreSQL budget shared across API instances.
+- M14b surge-aware assignment and M14c two-order route batching remain planned.
 - **Success criteria:** Each implemented feature passes its acceptance tests without breaking existing functionality.
 
 ---
@@ -189,3 +190,11 @@ Counts are milestone pytest runs on Windows x64 with Python 3.12.8, PostgreSQL 1
 | M11 | 32 passed in 51.89 s plus 2 architecture checks in 1.60 s. Live Uvicorn SSE delivered movement, pickup, cleared delivery and EOF. All ten routes, /docs, OpenAPI and both evaluation settings verified. Typed-domain pass added Ruff annotations and mypy to CI. Mypy passed across 100 files. |
 | M12 | 49 passed in 51.12 s with no skips. Ruff, formatting (133 files), mypy (113 files), lockfile and upgrade → downgrade → upgrade through 0002 passed. All 300 orders ready in 118.575 s with 100 riders. Held 200 active and 100 waiting, then restored 200 active with 100 delivered and none waiting 2.236 s after release. Zero duplicate grants, overloads, load drift or failed jobs. Also verified 500 cooperative orders, 300 live streams and reconnects, 1,042 deliveries over 30 minutes, 200 and 500 rider explorations and the 200-order demo. Neon passed 20 concurrent checkouts and delivery in isolation. See [validation and limitations](validation.md) for P1–P9, retries, the Bedrock daily quota and pending Docker CI. |
 | M13 | [Lightsail and Neon](deployment.md) deployed in Ohio with verified TLS, IP certificate auto-renewal, separate systemd services and monitoring. Resolved libpq home and CA lookup failures. Two public deliveries passed all ten routes, SSE closure and reconnect. Observed offers in 1.203 s and 1.172 s. Neon confirmed applied payments, closed assignments and released capacity. Renewal simulation passed. Local regression 53 passed in 81.11 s, Ruff, formatting (136 files), mypy (116 files) and lockfile checks passed. Bedrock throttled the live probe. Grounded support remained available. [Deployed burst](lightsail_burst.md) with 100 riders reached 300 ready orders in 118.672 s. Both capacity checkpoints passed with zero duplicate grants, overloads or failed jobs. Initial GPS wave p95 521.25 ms exceeded the 500 ms target. All 300 orders delivered after cleanup. Follow-up regression 53 passed in 55.76 s, Ruff, formatting (138 files), mypy (117 files) and lockfile passed. Docker CI pending. |
+| M14a | [Support rate limiting](../README.md#support-rate-limit) verified locally. 58 tests passed in 54.24 s. Ruff, formatting (143 files), mypy (121 files) and lockfile checks passed. Tested 0002 → 0003 → 0002 → 0003 and fresh migration with restricted runtime grants. Public deployment, live verification and Docker CI pending. |
+
+### M14a local validation
+
+- **Support** — Two local Uvicorn processes shared a PostgreSQL 17.12 / PostGIS 3.7.0 budget using the evaluator grants. Five concurrent questions succeeded and one received `429 RATE_LIMITED` with a ten-second wait. The second process reported eight seconds remaining two seconds later. The order read and retry after refill succeeded. Model calls were disabled for this HTTP check. Contract tests separately counted calls to a model double and verified that denials skipped support work.
+- **Burst** — Four API processes and two workers reached 300 ready orders with 100 riders in 119.605 s. The run held 200 assigned and 100 waiting, then reached 200 assigned, 100 delivered and zero waiting 3.378 s after the last release. GPS p95 was 241.26 ms overall. The first wave reached 534.97 ms against the 500 ms target.
+- **Tracking** — 300 streams and 300 terminal reconnects passed, including GPS loss and recovery. Position, status and reconnect p95 were 529.77, 625.03 and 317.70 ms respectively. The initial GPS wave (1,030.66 ms) and cancellations (740.91 ms) exceeded the 500 ms target. Stream setup overlapped the end of the burst on the same host with separate databases.
+- Neither workload requested support. Both recorded zero unexpected 429s, duplicate grants, overloads, load drift, stranded orders or failed jobs. These runs check other routes and do not establish the cause of latency changes.

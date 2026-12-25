@@ -40,6 +40,14 @@ Set `EVAL_ENABLED=true` to register the tenth route. Set `WEBHOOK_SECRET` to the
 
 Set `AWS_BEARER_TOKEN_BEDROCK`, `AWS_REGION` and `SUPPORT_MODEL` for a tool-capable Bedrock Converse model through LangChain. Disable model calls with `ENABLE_MODEL=false`. Without an available model the server still reads authorized order facts, checks delay evidence when relevant and uses verified wording. The default is Amazon Nova Lite in us-east-1. Set `KITCHEN_MINUTES` only if an actual preparation target is available.
 
+### Support rate limit
+
+`POST /api/support/ask` allows a burst of **five requests per customer** and restores one request every **ten seconds**. A sixth immediate request returns HTTP `429` with error code `RATE_LIMITED`. Wait the number of seconds in the `Retry-After` header before retrying. A rejected request leaves the next refill time unchanged.
+
+The budget is shared across the customer's orders, tokens and API processes in one environment. PostgreSQL keeps it across restarts. A valid customer request spends one token before order lookup, even if the order is inaccessible or the model is unavailable. The other routes have no such limit.
+
+Apply Alembic revision `0003` and the [runtime grants](deploy/lightsail/grants.sql) before upgrading a restricted deployment. Set `SUPPORT_RATE_LIMIT_BURST` and `SUPPORT_RATE_LIMIT_REFILL_SECONDS` consistently on each API instance. Set `SUPPORT_RATE_LIMIT_ENABLED=false` to bypass the limit. Restart the API after changes. See the [deployment check](docs/deployment.md#verify-the-public-service) for the optional burst and refill probe.
+
 ## Verify the implementation
 
 Export `TEST_DATABASE_URL` in the test process environment. Use an isolated database with a name ending in `_test`. Pytest automatically upgrades it and **truncates its application data** between tests.

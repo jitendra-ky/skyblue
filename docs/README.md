@@ -16,7 +16,7 @@ See the [local setup](../README.md), [implementation record](implementation_guid
 | Classes and interfaces | [Class ownership index](low_level_design/README.md#class-ownership-index) · [Full Mermaid class diagram](low_level_design/class_diagram.mmd) |
 | Requests, responses and errors | [API contracts](low_level_design/contracts.md) |
 | Concurrent writes, deadlines and retries | [Transactions and workers](low_level_design/transactions.md) |
-| Database | [Full ER diagram](low_level_design/database_design.md) · [16 tables](low_level_design/database_design.md#table-guide) · [Column reference](low_level_design/database_design.md#columns-and-keys) · [Indexes](low_level_design/database_design.md#indexes) |
+| Database | [Full ER diagram](low_level_design/database_design.md) · [17 tables](low_level_design/database_design.md#table-guide) · [Column reference](low_level_design/database_design.md#columns-and-keys) · [Indexes](low_level_design/database_design.md#indexes) |
 | Acceptance tests | [Database scenarios](requirements/acceptance.md#database-scenarios) · [Correctness](requirements/acceptance.md#correctness) · [Load and recovery](requirements/acceptance.md#acceptance-runs) |
 
 ## Implementation decisions

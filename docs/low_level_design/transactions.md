@@ -14,6 +14,7 @@ Save each row's changes together or roll them all back. Return success only afte
 | Report position | Latest point, online period and position revision, affected order revisions, offer withdrawals, replacement searches, nearby wake-ups on eligibility changes, ETA and freshness jobs. |
 | Issue offer | One open offer, online period, search round, expiry job and search completion. After a successful empty search, record the result, advance the round and schedule the retry. |
 | Close order | Terminal status and reason where required, closed offers, cleared search and live fields, ended assignment, release wake-up, review if paid and cancelled, final event and revision. |
+| Admit support request | Authenticate the enabled customer and consume one [support token](database_design.md#rate_limit_buckets) in the same transaction. Finish before order lookup or model work. An exhausted bucket stays unchanged. |
 
 A status replay matches the same order, actor, transition and reason. Return only the original receipt. Never restore read access or repeat effects. A refusal can require committed cleanup, such as closing an expired offer before returning `409`.
 

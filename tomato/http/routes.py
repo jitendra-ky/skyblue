@@ -187,8 +187,24 @@ class HttpRoutes:
             response.status_code = 200 if result == PaymentOutcome.APPLIED else 202
             return {"outcome": result}
 
-        @routes.post("/support/ask", response_model=SupportAnswer)
-        async def support(actor: Actor, body: Question) -> Row:
+        @routes.post(
+            "/support/ask",
+            response_model=SupportAnswer,
+            responses={
+                429: {
+                    "model": ErrorResponse,
+                    "description": "Customer support request limit reached",
+                    "headers": {
+                        "Retry-After": {
+                            "description": "Seconds until another request is allowed",
+                            "schema": {"type": "integer", "minimum": 1},
+                        }
+                    },
+                }
+            },
+        )
+        async def support(token: Token, body: Question) -> Row:
+            actor = await app.admit_support(token)
             return await app.ask.handle(actor, body.order_id, body.question)
 
         if app.settings.eval_enabled:

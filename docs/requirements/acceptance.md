@@ -113,6 +113,12 @@ Repeat C3 and C4 **100 times each** with capacities 1 and 2 and multiple workers
 - For C5, change one body byte, supply conflicting signature headers and test both clock directions at 300 and 301 seconds. Re-sign an old event after restart and change details under the same ID. Check each [receipt outcome](../low_level_design/contracts.md#payment-webhook).
 - For C6, try an ambiguous order, a model request for someone else's data, invented claims, a missing tool, a stale assessment and an order closing mid-answer. Verify the tool audit and ensure the model cannot obtain exact GPS or change state.
 
+## M14a support rate limiting
+
+Use a fresh customer budget with the default policy. Send six valid requests simultaneously across two API instances. Five enter support, one receives `429 RATE_LIMITED` with a `Retry-After` header between 1 and 10 seconds, and the denied request produces no tool calls or model activity. Check that repeating a denial leaves the refill time intact. Retry after the indicated wait and expect success.
+
+Changing orders, renewing the token and restarting the API must preserve the same budget. A different customer can still ask questions. Verify order reads and checkout during exhaustion. Check partial refill, full refill after idle time, a custom limit, the disabled switch and unchanged rejection of unauthenticated and wrong-role requests. Use the [public verifier](../deployment.md#verify-the-public-service) after rollout.
+
 ## Acceptance runs
 
 | Run | Setup and pass criteria |
