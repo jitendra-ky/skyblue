@@ -2,7 +2,17 @@
 
 [Guide](../README.md) · [Request boundary](#request-boundary) · [Original contract](../problem_statement.md#required-contract)
 
-The brief fixes the routes and evaluator hooks. Webhook responses below are agreed choices. Other payloads and status codes are proposals until [fixtures are confirmed](../README.md#details-to-confirm). Examples encode integer IDs as decimal strings and times as UTC.
+See the [live OpenAPI schema](https://3.132.22.75/openapi.json) and [HTTP contract tests](../../tests/contract/test_http.py). Examples use decimal strings for IDs and UTC for timestamps.
+
+## Manual walkthrough
+
+Start with [test logins](../../README.md#test-logins). Use the returned IDs in place of the examples below.
+
+1. **Customer** — [Create an order](#creating-an-order) with an `Idempotency-Key`. For restaurant ID R, lunch is item 10 × R + 1 at 1,250 cents and tea is 10 × R + 2 at 250 cents. The currency is USD.
+2. **Mock provider** — Sign the [payment event](#payment-webhook) with the [published test key](../problem_statement.md#3-payment-webhook). Use the order's returned `id` and `total`. The [live verifier](../../scripts/verify_deployment.py) shows the exact signing steps.
+3. **Restaurant** — Mark the order `ACCEPTED`, then `READY`.
+4. **Rider** — Ping near the restaurant every five seconds, poll for offers and accept within 30 seconds. Report `PICKED_UP`, move toward the drop-off and report `DELIVERED`.
+5. **Customer** — During delivery, follow [the SSE stream](#tracking-stream) or [ask about progress](#support).
 
 ## Route map
 
