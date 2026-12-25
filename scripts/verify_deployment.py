@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import hmac
 import json
+import math
 import time
 from collections.abc import AsyncIterator
 from uuid import uuid4
@@ -25,12 +26,18 @@ def data(response: Response) -> Row:
     return response.json()
 
 
-async def frame(lines: AsyncIterator[str], status: OrderStatus, *, assigned: bool = False) -> Row:
+async def frame(lines: AsyncIterator[str], status: OrderStatus, *, lng: float | None = None) -> Row:
     async with asyncio.timeout(20):
         async for line in lines:
             if line.startswith("data: "):
                 event = json.loads(line[6:])
-                if event["status"] == status and (not assigned or event["position"]):
+                if event["status"] != status:
+                    continue
+                if lng is None or (
+                    event["position"]
+                    and math.isclose(event["position"]["lng"], lng)
+                    and event["eta"]
+                ):
                     return event
     raise RuntimeError("SSE closed before " + status)
 
@@ -70,7 +77,11 @@ async def verify(base: str, *, check_rate_limit: bool = False) -> None:
         raise ValueError("Pass the HTTPS origin of the evaluator")
     async with AsyncClient(base_url=url, trust_env=False, timeout=25) as client:
         check(data(await client.get("/health")) == {"status": "ok"}, "API not ready")
-        (await client.get("/docs")).raise_for_status()
+        docs = await client.get("/docs")
+        docs.raise_for_status()
+        root = await client.get("/")
+        root.raise_for_status()
+        check("SwaggerUIBundle" in docs.text and root.content == docs.content, "Swagger at origin")
         paths = data(await client.get("/openapi.json"))["paths"]
         check(len(paths) == 10 and "/api/eval/actors" in paths, "evaluation contract disabled")
         check((await client.get("/api/orders/1")).status_code == 401, "missing authorization check")
@@ -118,14 +129,14 @@ async def verify(base: str, *, check_rate_limit: bool = False) -> None:
         ).encode()
         ts = str(int(time.time()))
         digest = hmac.digest(EVALUATION_KEY, ts.encode() + b"." + raw, "sha256").hex()
-        paid = data(
-            await client.post(
-                "/api/payments/webhook",
-                content=raw,
-                headers={"X-Signature": f"t={ts},v1={digest}", "Content-Type": "application/json"},
-            )
-        )
+        hook = "/api/payments/webhook"
+        signed = {"X-Signature": f"t={ts},v1={digest}", "Content-Type": "application/json"}
+        altered = await client.post(hook, content=raw + b" ", headers=signed)
+        check(altered.status_code == 401, "altered webhook")
+        paid = data(await client.post(hook, content=raw, headers=signed))
         check(paid["outcome"] == PaymentOutcome.APPLIED, "payment")
+        duplicate = await client.post(hook, content=raw, headers=signed)
+        check(duplicate.status_code == 409, "payment replay")
 
         async def change(actor: dict[str, str], status: OrderStatus) -> None:
             result = data(
@@ -158,9 +169,14 @@ async def verify(base: str, *, check_rate_limit: bool = False) -> None:
                 )
             )
             check(receipt["order_id"] == oid, "wrong assignment")
-            await frame(lines, OrderStatus.READY, assigned=True)
+            await frame(lines, OrderStatus.READY, lng=near["lng"])
             await change(rider, OrderStatus.PICKED_UP)
-            await frame(lines, OrderStatus.PICKED_UP)
+            pickup = await frame(lines, OrderStatus.PICKED_UP, lng=near["lng"])
+            halfway = {"lat": lat + 0.01, "lng": 77.01}
+            ping = await client.post(rider_path + "/location", headers=rider, json=halfway)
+            check(data(ping)["accepted"], "second ping")
+            moved = await frame(lines, OrderStatus.PICKED_UP, lng=halfway["lng"])
+            check(moved["eta"] != pickup["eta"], "ETA after movement")
             support = data(
                 await client.post(
                     "/api/support/ask",
@@ -188,7 +204,7 @@ async def verify(base: str, *, check_rate_limit: bool = False) -> None:
             order_id=oid,
             status=final["status"],
             routes=len(paths),
-            sse="terminal and reconnect",
+            sse="movement, ETA, terminal and reconnect",
             poll_seconds=round(polled, 3),
         )
         if check_rate_limit:

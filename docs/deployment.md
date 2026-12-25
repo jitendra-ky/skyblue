@@ -10,7 +10,7 @@ This is a **public evaluator for synthetic data only**. Anyone can provision eva
 | --- | --- |
 | AWS Lightsail | `tomato-live-eval`, Ohio `us-east-2a`, Ubuntu 24.04, `small_3_0`, 2 vCPUs, 2 GB RAM |
 | Network | Static IPv4 `tomato-live-eval-ip` at `3.132.22.75`. TCP 80 and 443 public. SSH restricted to the operator’s /32. No public database listener on the host. |
-| Nginx | HTTP 308 except ACME challenges. TLS on 443. Unexpected hosts receive 421. No proxy buffering or caching, so SSE reaches the client as events occur. |
+| Nginx | HTTP 308 except ACME challenges. TLS on 443. Both [the base URL](https://3.132.22.75/) and `/docs` serve Swagger. Unexpected hosts receive 421. SSE passes through without buffering or caching. |
 | Services | One Uvicorn process on `127.0.0.1:8000` and one separate queue worker. Each runs as its own unprivileged systemd user with automatic restart. |
 | Database | Neon in Ohio, PostgreSQL 18, PostGIS 3.6, Alembic `0003`. Bounded runtime pools use verified TLS and the pooled endpoint. Migrations use the direct endpoint. |
 | Support | LangChain and Amazon Nova Lite in `us-east-1`. The API falls back to verified order facts if model calls fail. |
@@ -25,7 +25,7 @@ Run from the project root with uv and Python 3.12. This creates a synthetic cust
 uv run --locked python -m scripts.verify_deployment https://3.132.22.75
 ```
 
-The [verifier](../scripts/verify_deployment.py) checks trusted HTTPS, health, Swagger, the ten-route contract and rejection of an unauthenticated read. It creates actors, replays a checkout, signs the mock payment, accepts the order, pings the rider and marks the kitchen ready. It polls for an offer, accepts it, checks pickup and support, then confirms delivery, cleared live fields, end of stream and a terminal reconnect. It prints only a summary. Run pytest and simulator workloads against isolated test databases. **Never point pytest at this evaluator**.
+The [verifier](../scripts/verify_deployment.py) checks HTTPS, health, Swagger at both URLs, all ten routes and rejection of an unauthenticated read. It replays checkout, checks altered and replayed payment rejection, accepts a rider offer and verifies movement, ETA changes and support. Delivery must clear live fields and close the stream. A reconnect must return the final snapshot. **Never point pytest at this evaluator**.
 
 After rolling out M14a with its default settings, append `--check-rate-limit` to the verifier command. It waits for the pickup question to refill, then sends six support requests together for the delivered order. Expect five successes, one `429 RATE_LIMITED`, a successful order read and one successful retry after `Retry-After`. This opt-in probe makes seven additional HTTP support requests. Admitted requests can incur model charges.
 
