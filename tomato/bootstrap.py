@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from functools import partial
 
-from tomato.adapters.ai_model import BedrockAdapter
+from tomato.adapters.ai_model import GeminiAdapter
 from tomato.adapters.postgres.database import Database
 from tomato.adapters.postgres.dispatch import (
     SqlDispatchRepository,
@@ -68,10 +68,10 @@ class Application:
         self.hub = SubscriptionHub(self.reader, rules)
         self.track = TrackOrderHandler(self.reader, self.hub, access)
         support = SqlSupportReader(db)
-        model = None
-        if settings.enable_model and settings.aws_bearer_token_bedrock:
+        self.model = None
+        if settings.enable_model and settings.gemini_api_key:
             try:
-                model = BedrockAdapter(settings)
+                self.model = GeminiAdapter(settings)
             except Exception as exc:
                 import logging
 
@@ -81,7 +81,7 @@ class Application:
         self.ask = AskSupportHandler(
             SupportTools(self.reader, support, DelayRules(settings.kitchen_minutes), access),
             support,
-            model,
+            self.model,
         )
         self.runner = JobRunner(
             SqlJobQueue(db), partial(transact, db), lambda tx: self.bind(tx).jobs

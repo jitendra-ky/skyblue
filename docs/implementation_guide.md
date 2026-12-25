@@ -72,7 +72,7 @@ Every milestone must satisfy the following checklist before being marked complet
 - [x] Previous milestone tests still pass.
 - [x] Linting, formatting and type checks pass.
 - [x] Documentation reflects implementation changes.
-- [ ] All verification is complete. [Docker CI and M14a public verification](deployment.md#m14a-support-rate-limiting) passed. The separate P9 model latency check remains unverified after Bedrock throttling.
+- [ ] Verify P9 latency with a serving model. [Docker CI and M14a public verification](deployment.md#m14a-support-rate-limiting) passed. A successful Gemini probe alone does not establish p95.
 
 **Development strategy:** Complete business modules using direct handler-level tests before introducing the API layer. Use test doubles for unfinished dependencies and real PostgreSQL for database and concurrency verification.
 

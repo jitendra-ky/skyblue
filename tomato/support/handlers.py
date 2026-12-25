@@ -118,7 +118,7 @@ class AskSupportHandler:
         model = self.model
         if model:
             try:
-                async with asyncio.timeout(2):
+                async with asyncio.timeout(2.5):
                     calls = await model.request_tools(
                         "Why is my order late?" if delay else "Where is my order?"
                     )
@@ -139,7 +139,7 @@ class AskSupportHandler:
             answer = options[0]
             if model and attempt == 0:
                 try:
-                    async with asyncio.timeout(1.8):
+                    async with asyncio.timeout(2.5):
                         proposal = await model.explain(options)
                     if proposal in options:
                         answer = proposal

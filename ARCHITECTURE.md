@@ -10,7 +10,7 @@ flowchart LR
     P["Mock provider"] -->|Signed payment| A
     A <--> D[("PostgreSQL + PostGIS")]
     W["Worker"] <-->|Claim jobs and commit results| D
-    A <-->|Support only| M["Amazon Bedrock"]
+    A <-->|Support only| M["Gemini 3.1 Flash-Lite"]
 ```
 
 ## From READY to delivery

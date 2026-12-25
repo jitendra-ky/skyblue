@@ -13,9 +13,9 @@ This is a **public evaluator for synthetic data only**. Anyone can provision eva
 | Nginx | HTTP 308 except ACME challenges. TLS on 443. Both [the base URL](https://3.132.22.75/) and `/docs` serve Swagger. Unexpected hosts receive 421. SSE passes through without buffering or caching. |
 | Services | One Uvicorn process on `127.0.0.1:8000` and one separate queue worker. Each runs as its own unprivileged systemd user with automatic restart. |
 | Database | Neon in Ohio, PostgreSQL 18, PostGIS 3.6, Alembic `0003`. Bounded runtime pools use verified TLS and the pooled endpoint. Migrations use the direct endpoint. |
-| Support | LangChain and Amazon Nova Lite in `us-east-1`. The API falls back to verified order facts if model calls fail. |
+| Support | LangChain and Gemini 3.1 Flash-Lite. The API falls back to verified order facts if model calls fail. |
 
-The [Linux IPv4 bundle](https://aws.amazon.com/lightsail/pricing/) costs **$12 per month** before tax and overages. Neon and Bedrock usage are separate. Worker polling and minute-by-minute health checks keep [Neon compute active](https://neon.com/docs/introduction/scale-to-zero). Monitor compute hours, transfer and token usage against the account limits.
+The [Linux IPv4 bundle](https://aws.amazon.com/lightsail/pricing/) costs **$12 per month** before tax and overages. Neon and Gemini have separate quotas. Worker polling and minute-by-minute health checks keep [Neon compute active](https://neon.com/docs/introduction/scale-to-zero). Monitor compute hours, transfer and token usage against the account limits.
 
 ## Verify the public service
 
@@ -40,7 +40,7 @@ After rolling out M14a with its default settings, append `--check-rate-limit` to
 | File | Settings |
 | --- | --- |
 | `/etc/tomato/runtime.env` | `ENVIRONMENT=lightsail-eval`, `PUBLIC_IP=3.132.22.75`, `POOL_SIZE=10`, `WORKER_POOL_SIZE=12`, `DATABASE_URL` for the restricted login |
-| `/etc/tomato/api.env` | `EVAL_ENABLED=true`, a fresh random `JWT_SECRET` of at least 32 bytes, `WEBHOOK_SECRET` from the [mock contract](problem_statement.md#3-payment-webhook), `ENABLE_MODEL=true`, `AWS_REGION=us-east-1`, `AWS_BEARER_TOKEN_BEDROCK` and optionally `SUPPORT_MODEL` |
+| `/etc/tomato/api.env` | `EVAL_ENABLED=true`, a fresh random `JWT_SECRET` of at least 32 bytes, `WEBHOOK_SECRET` from the [mock contract](problem_statement.md#3-payment-webhook), `ENABLE_MODEL=true`, `GEMINI_API_KEY` and `SUPPORT_MODEL=gemini-3.1-flash-lite` |
 
 Use a URL-encoded login and password in the pooled PostgreSQL URL. On this host the connection string ends with `?sslmode=verify-full&channel_binding=require&sslrootcert=/etc/ssl/certs/ca-certificates.crt`. The explicit Ubuntu trust store is important for the bundled libpq. The service users have `/nonexistent` as their home, which avoids libpq probing a directory blocked by `ProtectHome`.
 

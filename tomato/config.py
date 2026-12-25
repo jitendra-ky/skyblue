@@ -13,9 +13,8 @@ class Settings(BaseSettings):
     jwt_audience: str = "tomato-api"
     token_minutes: int = Field(120, ge=1)
     webhook_secret: SecretStr | None = None
-    aws_bearer_token_bedrock: SecretStr | None = None
-    aws_region: str = "us-east-1"
-    support_model: str = "amazon.nova-lite-v1:0"
+    gemini_api_key: SecretStr | None = None
+    support_model: str = "gemini-3.1-flash-lite"
     support_rate_limit_enabled: bool = True
     support_rate_limit_burst: int = Field(5, ge=1, le=10_000)
     support_rate_limit_refill_seconds: int = Field(10, ge=1, le=86_400)

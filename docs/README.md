@@ -24,5 +24,5 @@ See the [local setup](../README.md), [implementation record](implementation_guid
 - PostgreSQL samples `clock_timestamp()` at the guarded write after locking. Expiry wins at equality, even when the request arrived earlier. A later commit does not undo a timely decision.
 - Each subscriber has space for one pending snapshot. A slow reader may miss intermediate revisions. Closure replaces any buffered update with cleared live fields, then closes the feed. Reconnection starts at the current authorized snapshot.
 - Evaluation uses decimal IDs, USD minor units and a deterministic menu. The first accepted ping establishes presence. The [local guide](../README.md) lists the environment switches and clock tolerances.
-- Support uses the LangChain Bedrock adapter, read-only tools and a server-verified response. An unavailable model leaves the grounded fallback available.
+- Support uses Gemini through LangChain and read-only tools. The server verifies each reply and supplies a fallback if the model is unavailable.
 - Operators create admins with the seed CLI. Preparation targets are optional. The backend retains receipts, reviews and job history. M13 hosts the public evaluator on Lightsail with Neon. Set an explicit retention policy before accepting real data.

@@ -17,9 +17,12 @@ def test_business_dependencies() -> None:
             for statement in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
                 if isinstance(statement, ast.ImportFrom) and not statement.level:
                     parts = (statement.module or "").split(".")
-                    assert parts[0] not in {"fastapi", "sqlalchemy", "psycopg", "langchain_aws"}, (
-                        source
-                    )
+                    assert parts[0] not in {
+                        "fastapi",
+                        "sqlalchemy",
+                        "psycopg",
+                        "langchain_google_genai",
+                    }, source
                     if parts[0] == "tomato":
                         assert parts[1] in modules | {"shared"}, source
                         if parts[1] not in {module, "shared"}:

@@ -67,4 +67,4 @@ worker=$(systemctl show tomato-worker --property MainPID --value)
 .venv/bin/python -m scripts.live_burst --pids "$api,$worker" --output results/burst.json
 ```
 
-The driver writes the complete sample series. The linked JSON summarizes samples using the M12 format and includes the independent Neon audit and workstation probes. This single burst establishes the observed capacity and timings for test C. Sustained load, SSE fan-out and Bedrock performance require separate tests.
+The driver writes the complete sample series. The linked JSON summarizes samples using the M12 format and includes the independent Neon audit and workstation probes. This single burst establishes the observed capacity and timings for test C. Sustained load, SSE fan-out and model performance require separate tests.
