@@ -26,7 +26,7 @@ async def test_gemini_tool_and_text_translation(monkeypatch: pytest.MonkeyPatch)
     assert key.get_secret_value() not in repr(settings)
     model = GeminiAdapter(settings)
     requests: list[Row] = []
-    sentence = "The restaurant is preparing the order."
+    options = ["The restaurant is preparing the order.", "Your food is being prepared."]
 
     async def generate(self: AsyncModels, **payload: object) -> types.GenerateContentResponse:
         requests.append(payload)
@@ -38,7 +38,7 @@ async def test_gemini_tool_and_text_translation(monkeypatch: pytest.MonkeyPatch)
                 types.Part.from_function_call(name="get_order_snapshot", args={"order_id": 42}),
             ]
             if len(requests) == 1
-            else [types.Part.from_text(text=sentence)]
+            else [types.Part.from_text(text="2" if len(requests) == 2 else "Delivered")]
         )
         return types.GenerateContentResponse(
             candidates=[
@@ -55,10 +55,12 @@ async def test_gemini_tool_and_text_translation(monkeypatch: pytest.MonkeyPatch)
             "get_order_snapshot",
             "get_delay_assessment",
         ]
-        assert await model.explain([sentence]) == sentence
+        assert await model.explain(options) == options[1]
+        with pytest.raises(ValueError, match="Invalid reply selection"):
+            await model.explain(options)
     finally:
         await model.aclose()
-    assert len(requests) == 2
+    assert len(requests) == 3
     assert all(r["model"].removeprefix("models/") == "gemini-3.1-flash-lite" for r in requests)
     assert all(r["config"].http_options.timeout == 10_000 for r in requests)
     tools = requests[0]["config"].tools

@@ -56,13 +56,17 @@ class GeminiAdapter:
         ]
 
     async def explain(self, options: list[str]) -> str:
+        choices = {str(i): text for i, text in enumerate(options, 1)}
         response = await self.chat.ainvoke(
             [
-                ("system", "Repeat the clearest verified reply verbatim. Output only that reply."),
-                ("human", "\n".join(options)),
+                ("system", "Pick the clearest reply. Output only its number."),
+                ("human", "\n".join(f"{i}. {text}" for i, text in choices.items())),
             ]
         )
-        return str(response.text).strip()
+        selection = str(response.text).strip()
+        if selection not in choices:
+            raise ValueError("Invalid reply selection")
+        return choices[selection]
 
     async def aclose(self) -> None:
         await self.chat.aclose()
