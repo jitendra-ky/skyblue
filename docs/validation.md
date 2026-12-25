@@ -81,3 +81,26 @@ The first stream workload produced first estimates for all 200 assigned orders. 
 - At 500 riders the initial attempt timed out reading offers. Two retries returned a pooled-connection 503. The final path groups account and empty-inbox lookups arriving within 20 ms. Each request still verifies its JWT, enabled account and ownership. No completed query is cached. The subsequent 500-rider exploration passed. These shorter runs do not establish 30-minute endurance with more than 100 riders.
 - Bedrock returned daily token throttling on real Nova Lite, Nova 2 Lite and Nova Micro attempts. An offline Bedrock transport exercised LangChain serialization and tool selection. Live model latency and answer quality remain unverified. Tool failures use verified server wording or an unavailable response.
 - The repository prohibits local Docker installation. Compose startup and the Linux workflow are configured in [GitHub Actions](../.github/workflows/test.yml). M12 did not run remote CI or deploy the application. See the subsequent [M13 deployment results](deployment.md#verification-record) for the live Lightsail and Neon checks.
+
+## Run a benchmark
+
+The benchmark launcher needs a **fresh, empty local** database ending in `_test` for each run. Use a different database from pytest. Export `DATABASE_URL` in the shell, for example `$env:DATABASE_URL="postgresql+psycopg://tomato:local@127.0.0.1:5432/tomato_burst_test"` in PowerShell. Run the following from the repository root.
+
+```sh
+uv run python -m scripts.benchmark demo --output .local/demo.json
+```
+
+The launcher migrates the database and starts local Uvicorn processes on consecutive ports starting at 8310, workers and an HTTP simulator. It uses disposable credentials, disables external model calls, closes the child processes and keeps the database for inspection. SQL is used to verify state and collect measurements. The simulator performs business operations over HTTP.
+
+| Scenario | Exercise |
+| --- | --- |
+| `smoke` | Short end-to-end run |
+| `demo` | 100 moving riders and 200 orders |
+| `cooperative` | Five rounds of 100 nearest-rider assignments |
+| `contention` | Synchronize 100 readiness transitions with 100 rider pings |
+| `expiry --riders 2` | Unanswered offer, replacement and late rejection |
+| `burst` | 300 orders in 120 seconds, saturation and release of 100 slots |
+| `sustain` | 30 minutes at 50,000 orders per day, with continual release |
+| `streams` | 300 simultaneous streams, GPS silence, closure and reconnection |
+
+Use `--apis`, `--workers`, `--port`, `--riders` and `--duration` where applicable. Allow 5 database connections per benchmark API, 8 per worker and spare connections for the observer and migrations. For an existing isolated service, export its database URL and webhook secret and run `uv run python -m scripts.simulator demo --base http://127.0.0.1:8000` against a fresh dataset with evaluation enabled.
