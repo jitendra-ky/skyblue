@@ -42,7 +42,7 @@ def settings() -> Settings:
         environment="test",
         jwt_secret="test-only-" * 5,
         webhook_secret="test-webhook",
-        aws_bearer_token_bedrock=None,
+        gemini_api_key=None,
     )
 
 

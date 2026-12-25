@@ -15,7 +15,7 @@ Support answers questions about one authorized order. **Tools supply verified fa
 | `AskSupportHandler` | Bind the question to an authorized order and verify the answer. |
 | `SupportTools` | Read the snapshot and delay assessment for the same observation. |
 | `DelayRules`, `AssessDelayJobHandler` | Classify evidence for questions and background operations. |
-| `SupportModel`, `BedrockAdapter` | Define and implement the model calls for tool selection and wording. |
+| `SupportModel`, `GeminiAdapter` | Define and implement the model calls for tool selection and wording. |
 | `DelayEvidenceReader` | Read evidence for a particular revision and time. |
 | `ToolAuditWriter` | Record restricted [tool metadata](../database_design.md#support_tool_calls). |
 | `DelayAssessmentUnitOfWork` | Save a current [operations assessment](../database_design.md#delay_assessments). |
@@ -32,7 +32,7 @@ Support exposes no interface to other business modules. HTTP invokes `AskSupport
 | [Identity](identity.md#public-interfaces-exposed-to-other-modules) | `Authorizer` | Check the actor’s access to the explicit order. |
 | [Tracking](tracking.md#public-interfaces-exposed-to-other-modules) | `OrderSnapshotReader` | Read the permitted order view at the chosen observation time. |
 
-The model provider is external to the application. Support owns `BedrockAdapter` and accesses it through `SupportModel`.
+The model provider is external to the application. Support owns `GeminiAdapter` and accesses it through `SupportModel`.
 
 ## UML class diagram
 
@@ -135,7 +135,7 @@ classDiagram
 
     note for OrderSnapshotReader "OrderSnapshotReader<br/>Implemented by: Tracking.SqlOrderSnapshotReader"
     note for Authorizer "Authorizer<br/>Implemented by: Identity.AccessRules"
-    note for SupportModel "SupportModel<br/>Implemented by: Support.BedrockAdapter"
+    note for SupportModel "SupportModel<br/>Implemented by: Support.GeminiAdapter"
     note for DelayEvidenceReader "DelayEvidenceReader<br/>Implemented by: Support.SqlSupportRepository"
     note for ToolAuditWriter "ToolAuditWriter<br/>Implemented by: Support.SqlSupportRepository"
     note for DelayAssessmentUnitOfWork "DelayAssessmentUnitOfWork<br/>Implemented by: Support.SqlSupportRepository"

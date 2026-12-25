@@ -49,6 +49,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             with suppress(asyncio.CancelledError):
                 await hub
             await db.close()
+            if services.model is not None:
+                await services.model.aclose()
 
     api = FastAPI(title="Tomato Live", version="0.1.0", lifespan=lifespan, redirect_slashes=False)
     if settings.environment == "benchmark":

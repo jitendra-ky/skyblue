@@ -241,7 +241,7 @@ Use **Ctrl+F** or **⌘F** to find a class or interface. Each row links to its o
 | `OfferEffects` | Dispatch | Effects | [Module guide](modules/dispatch.md#owned-classes-and-interfaces) |
 | `OfferReader` | Dispatch | Persistence interface | [Module guide](modules/dispatch.md#owned-classes-and-interfaces) |
 | `OfferRules` | Dispatch | Business rules | [Module guide](modules/dispatch.md#owned-classes-and-interfaces) |
-| `BedrockAdapter` | Support | Model adapter | [Module guide](modules/support.md#owned-classes-and-interfaces) |
+| `GeminiAdapter` | Support | Model adapter | [Module guide](modules/support.md#owned-classes-and-interfaces) |
 | `OrderChangeRecorder` | Orders | Public interface | [Public contract](modules/orders.md#public-interfaces-exposed-to-other-modules) |
 | `OrderEffects` | Orders | Effects | [Module guide](modules/orders.md#owned-classes-and-interfaces) |
 | `OrderExpiry` | Orders | Public interface | [Public contract](modules/orders.md#public-interfaces-exposed-to-other-modules) |

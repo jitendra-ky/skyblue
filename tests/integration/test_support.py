@@ -54,6 +54,15 @@ async def test_no_invented_facts(
     app.ask.model = Timeout()
     assert (await app.ask.handle(buyer, oid, "Where?"))["status"] == "READY"
 
+    class QuotaExceeded(Model):
+        async def explain(self, options: list[str]) -> str:
+            calls.append(options[0])
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+    app.ask.model = QuotaExceeded()
+    fallback = await app.ask.handle(buyer, oid, "Why is it late?")
+    assert fallback["answer"] == calls[-1]
+
     class Changed(Model):
         async def explain(self, options: list[str]) -> str:
             await app.call(lambda h: h.status.handle(people[2], oid, "PICKED_UP"))
