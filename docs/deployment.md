@@ -12,7 +12,7 @@ This is a **public evaluator for synthetic data only**. Anyone can provision eva
 | Network | Static IPv4 `tomato-live-eval-ip` at `3.132.22.75`. TCP 80 and 443 public. SSH restricted to the operator’s /32. No public database listener on the host. |
 | Nginx | HTTP 308 except ACME challenges. TLS on 443. Unexpected hosts receive 421. No proxy buffering or caching, so SSE reaches the client as events occur. |
 | Services | One Uvicorn process on `127.0.0.1:8000` and one separate queue worker. Each runs as its own unprivileged systemd user with automatic restart. |
-| Database | Neon in Ohio, PostgreSQL 18, PostGIS 3.6, Alembic `0002`. Bounded runtime pools use verified TLS and the pooled endpoint. Migrations use the direct endpoint. |
+| Database | Neon in Ohio, PostgreSQL 18, PostGIS 3.6, Alembic `0003`. Bounded runtime pools use verified TLS and the pooled endpoint. Migrations use the direct endpoint. |
 | Support | LangChain and Amazon Nova Lite in `us-east-1`. The API falls back to verified order facts if model calls fail. |
 
 The [Linux IPv4 bundle](https://aws.amazon.com/lightsail/pricing/) costs **$12 per month** before tax and overages. Neon and Bedrock usage are separate. Worker polling and minute-by-minute health checks keep [Neon compute active](https://neon.com/docs/introduction/scale-to-zero). Monitor compute hours, transfer and token usage against the account limits.
@@ -46,7 +46,7 @@ Use a URL-encoded login and password in the pooled PostgreSQL URL. On this host 
 
 ## Release an update
 
-**M14a upgrade from M13** — Before deploying the API, apply migration `0003` using the owner connection and reapply [grants.sql](../deploy/lightsail/grants.sql) to the existing evaluator role. The API needs `SELECT`, `INSERT` and `UPDATE` on `rate_limit_buckets`. The M13 deployment record above describes the earlier `0002` release.
+**M14a upgrade from M13** — Before deploying the API, apply migration `0003` using the owner connection and reapply [grants.sql](../deploy/lightsail/grants.sql) to the existing evaluator role. The API needs `SELECT`, `INSERT` and `UPDATE` on `rate_limit_buckets`.
 
 The API defaults to `SUPPORT_RATE_LIMIT_ENABLED=true`, `SUPPORT_RATE_LIMIT_BURST=5` and `SUPPORT_RATE_LIMIT_REFILL_SECONDS=10`. Keep values consistent across instances. To bypass the limit, set `SUPPORT_RATE_LIMIT_ENABLED=false` in `api.env` and restart the API. Existing buckets continue to refill with time. A rollback to the M13 application can leave the new table in place.
 
@@ -95,6 +95,20 @@ Every minute the [monitor](../scripts/monitor.py) checks service state, the cert
 
 ## Verification record
 
+### M14a support rate limiting
+
+On 25 December 2026 UTC, [GitHub Actions](https://github.com/jitendra-ky/skyblue/actions/runs/51780370905) built and exercised Docker Compose for [`c9d9536`](https://github.com/jitendra-ky/skyblue/commit/c9d95364d86e90a4aa7685fb55c0acd9b3883225). All 58 tests passed in 17.21 s. Ruff and mypy passed.
+
+The migration and grants passed on a temporary Neon branch and then on the evaluator. All 302 existing deliveries remained intact. The runtime role can select, insert and update buckets. It has no delete permission on the table or create permission on the schema. The new release is `/opt/tomato/releases/579358ab429a`. The archive checksum and all 87 tracked file contents matched before activation.
+
+| Public check | Observed result |
+| --- | --- |
+| Delivery | The HTTPS verifier exercised all ten routes with synthetic order 303. The first offer appeared after 1.14 s. The order reached DELIVERED, the stream closed and the reconnect returned the terminal snapshot. Neon confirmed payment, assignment closure and zero rider load. |
+| Support | Five concurrent questions succeeded. The sixth received `429 RATE_LIMITED` with `Retry-After: 10`. The order remained readable and the retry succeeded after ten seconds. Neon recorded seven distinct support requests including the pickup question and the retry. This check does not measure live model performance. |
+| Operations | Nginx, the API, worker and both timers were active. The monitor reported 123 ms for its API check, 140 hours of certificate validity, zero overdue seconds and zero failed jobs. |
+
+### M13 initial deployment
+
 On 24 December 2026 UTC the first startup exposed a protected-home lookup and a CA bundle mismatch. Setting the service home and explicit trusted CA path restored verified TLS. The first live order passed after that correction. The final archive was installed at `/opt/tomato/releases/13c45ea6cce4` after SHA-256 verification.
 
 | Check | Observed result |
@@ -106,4 +120,4 @@ On 24 December 2026 UTC the first startup exposed a protected-home lookup and a 
 | Support | The endpoint answered from verified order data. A separate live model probe returned `ThrottlingException`. Model performance remains unverified. |
 | Local regression | 53 tests passed in 81.11 s. Lockfile, Ruff, formatting for 136 files and mypy for 116 source files passed. |
 
-The [100-rider, 300-order comparison](lightsail_burst.md) covers both this release and the [M12 validation stack](validation.md). The deployment passed both capacity checkpoints. The first 100 simultaneous GPS pings exceeded their p95 budget. Monthly uptime, external alerts and disaster recovery remain unverified. The separate Docker workflow still needs a GitHub Actions run.
+The [100-rider, 300-order comparison](lightsail_burst.md) covers both this release and the [M12 validation stack](validation.md). The deployment passed both capacity checkpoints. The first 100 simultaneous GPS pings exceeded their p95 budget. Monthly uptime, external alerts and disaster recovery remain unverified.
