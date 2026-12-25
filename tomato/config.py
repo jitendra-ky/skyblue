@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     aws_bearer_token_bedrock: SecretStr | None = None
     aws_region: str = "us-east-1"
     support_model: str = "amazon.nova-lite-v1:0"
+    support_rate_limit_enabled: bool = True
+    support_rate_limit_burst: int = Field(5, ge=1, le=10_000)
+    support_rate_limit_refill_seconds: int = Field(10, ge=1, le=86_400)
     kitchen_minutes: int | None = Field(None, gt=0)
     pool_size: int = Field(24, ge=1)
     worker_pool_size: int = Field(16, ge=2)

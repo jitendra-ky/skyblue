@@ -13,23 +13,24 @@ pytestmark = pytest.mark.anyio
 
 
 async def test_schema(db: Database) -> None:
-    assert len(metadata.tables) == 16
+    tables = [*metadata.tables, "rate_limit_buckets"]
+    assert len(tables) == 17
     async with db.sessions() as s:
         assert await s.scalar(text("select postgis_version()"))
         assert (
             await s.scalar(
                 text("""select count(*) from information_schema.columns
         where table_schema=current_schema() and table_name=any(:tables)"""),
-                {"tables": list(metadata.tables)},
+                {"tables": tables},
             )
-            == 125
+            == 129
         )
         assert (
             await s.scalar(
                 text("""select count(*) from information_schema.table_constraints
         where table_schema=current_schema() and constraint_type='FOREIGN KEY'""")
             )
-            == 23
+            == 24
         )
 
 
@@ -47,6 +48,10 @@ async def test_integrity(db: Database) -> None:
         await execute(
             "insert into actors(id,role) values (1,'CUSTOMER'),(2,'RESTAURANT'),(3,'RIDER'),(4,'RIDER'),(5,'RESTAURANT')"
         )
+        bucket = "insert into rate_limit_buckets values ('test',{},'support.ask',now())"
+        await execute(bucket.format(1))
+        await reject(bucket.format(1))
+        await reject(bucket.format(999))
         await reject("insert into riders(id,capacity) values(1,2)")
         await execute("insert into riders(id,capacity) values(3,1),(4,1)")
         await reject("update riders set active_load=1")

@@ -27,6 +27,8 @@ uv run --locked python -m scripts.verify_deployment https://3.132.22.75
 
 The [verifier](../scripts/verify_deployment.py) checks trusted HTTPS, health, Swagger, the ten-route contract and rejection of an unauthenticated read. It creates actors, replays a checkout, signs the mock payment, accepts the order, pings the rider and marks the kitchen ready. It polls for an offer, accepts it, checks pickup and support, then confirms delivery, cleared live fields, end of stream and a terminal reconnect. It prints only a summary. Run pytest and simulator workloads against isolated test databases. **Never point pytest at this evaluator**.
 
+After rolling out M14a with its default settings, append `--check-rate-limit` to the verifier command. It waits for the pickup question to refill, then sends six support requests together for the delivered order. Expect five successes, one `429 RATE_LIMITED`, a successful order read and one successful retry after `Retry-After`. This opt-in probe makes seven additional HTTP support requests. Admitted requests can incur model charges.
+
 ## Provision or rebuild
 
 1. Use a dedicated Ubuntu 24.04 Lightsail instance in Ohio with an attached static IPv4 address. Open TCP 80 for ACME and redirects and TCP 443 for HTTPS. Restrict TCP 22 to the administrator's current public IP. Verify the SSH host key through a trusted channel before transferring any configuration. After an operator IP change, update the /32 rule from the Lightsail control plane.
@@ -43,6 +45,10 @@ The [verifier](../scripts/verify_deployment.py) checks trusted HTTPS, health, Sw
 Use a URL-encoded login and password in the pooled PostgreSQL URL. On this host the connection string ends with `?sslmode=verify-full&channel_binding=require&sslrootcert=/etc/ssl/certs/ca-certificates.crt`. The explicit Ubuntu trust store is important for the bundled libpq. The service users have `/nonexistent` as their home, which avoids libpq probing a directory blocked by `ProtectHome`.
 
 ## Release an update
+
+**M14a upgrade from M13** — Before deploying the API, apply migration `0003` using the owner connection and reapply [grants.sql](../deploy/lightsail/grants.sql) to the existing evaluator role. The API needs `SELECT`, `INSERT` and `UPDATE` on `rate_limit_buckets`. The M13 deployment record above describes the earlier `0002` release.
+
+The API defaults to `SUPPORT_RATE_LIMIT_ENABLED=true`, `SUPPORT_RATE_LIMIT_BURST=5` and `SUPPORT_RATE_LIMIT_REFILL_SECONDS=10`. Keep values consistent across instances. To bypass the limit, set `SUPPORT_RATE_LIMIT_ENABLED=false` in `api.env` and restart the API. Existing buckets continue to refill with time. A rollback to the M13 application can leave the new table in place.
 
 From a clean, tested commit, build only the tracked runtime files. The following Bash example assumes a verified SSH config alias `tomato-eval` for the Ubuntu user. Use the actual host address in the TLS step if rebuilding elsewhere.
 

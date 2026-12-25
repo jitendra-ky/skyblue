@@ -1,6 +1,6 @@
 # Database design
 
-**PostgreSQL + PostGIS · 16 tables · 125 columns · 23 foreign keys**
+**PostgreSQL + PostGIS · 17 tables · 129 columns · 24 foreign keys**
 
 [Low-level design](README.md) · [Full ER diagram](#relationships) · [Table guide](#table-guide) · [Column reference](#columns-and-keys) · [Indexes](#indexes) · [Test scenarios](../requirements/acceptance.md#database-scenarios)
 
@@ -35,6 +35,7 @@ erDiagram
     actors |o..o{ order_events : initiates
     orders ||--o{ delay_assessments : has
     actors ||..o{ support_tool_calls : requests
+    actors ||--o{ rate_limit_buckets : uses
     orders ||..o{ support_tool_calls : scopes
     orders |o..o{ jobs : scopes
     riders |o..o{ jobs : scopes
@@ -135,6 +136,13 @@ erDiagram
         timestamptz observed_at
     }
 
+    rate_limit_buckets {
+        text environment PK
+        bigint actor_id PK,FK
+        text operation PK
+        timestamptz full_at
+    }
+
     delay_assessments {
         bigint order_id PK,FK
         bigint revision PK
@@ -224,6 +232,7 @@ erDiagram
 | Dispatch | [offers](#offers) · [assignments](#assignments) |
 | Tracking | [tracking](#tracking) |
 | Support | [delay_assessments](#delay_assessments) · [support_tool_calls](#support_tool_calls) |
+| API | [rate_limit_buckets](#rate_limit_buckets) |
 | Shared worker infrastructure | [jobs](#jobs) |
 
 [Order milestones](#order-milestones) · [Offer timing](#offer-timing) · [Job state](#job-state) · [Location search](#location-and-search) · [Assignment safety](#assignment-safety) · [Transaction boundaries](transactions.md#transaction-boundaries)
@@ -517,6 +526,19 @@ Use only the [two authorized tools](contracts.md#support). Record restricted met
 - `(order_id)` → [`orders`](#orders) `(id)`
 
 [Table guide](#table-guide)
+
+### rate_limit_buckets
+
+Alembic revision `0003` adds one row per environment, actor and limited operation. See the [support request contract](contracts.md#support).
+
+| Column | Type | Value rule | Example | Meaning |
+| --- | --- | --- | --- | --- |
+| `environment` PK | `text` | Required | `local` | Isolates service environments |
+| `actor_id` PK, FK | `bigint` | → `actors.id` | `1` | Authenticated account |
+| `operation` PK | `text` | Required | `support.ask` | Shared across orders and tokens |
+| `full_at` | `timestamptz` | Required | `12:15:50` | Time the bucket will be full if no further requests arrive |
+
+The [PostgreSQL adapter](../../tomato/adapters/postgres/rate_limits.py) admits one request when `full_at <= now + (burst - 1) × refill_interval`. It advances `full_at` by one interval from the later of database time and the previous value. A guarded upsert serializes concurrent admissions for this key. A denial reads the still-locked row to calculate the wait without changing it. The authentication transaction finishes before support reads order facts or contacts a model.
 
 ### jobs
 

@@ -128,4 +128,5 @@ Isolate evaluation credentials, personal access tokens and provider secrets. Res
 
 - Provide a public GitHub repository created after the brief unlocks and a deployed API. Enable the actor hook by environment flag and use the designated evaluation webhook secret only for evaluation. Hide the hook and its documentation when disabled. Never provision admins through it.
 - **Optional G1 and G2** include dispatch race integration tests and a simulator for 200 orders and 100 moving riders.
-- **Bonus features** include two-order route batching, surge-aware assignment and rate limiting.
+- **M14a rate limiting** applies to authenticated customer support requests. Share each customer's budget across orders and API instances in one environment. Allow five immediate requests by default and refill one every ten seconds. Refuse excess requests with `429 RATE_LIMITED` and a positive `Retry-After` in seconds. Preserve the other routes and skip all support tools and model work on refusal.
+- **Other bonus features** include two-order route batching and surge-aware assignment.

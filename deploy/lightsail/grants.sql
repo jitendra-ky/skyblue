@@ -10,5 +10,6 @@ GRANT SELECT, INSERT, UPDATE ON
     public.actors, public.restaurants, public.riders, public.menu_items,
     public.rider_positions, public.orders, public.order_items, public.payment_events,
     public.offers, public.order_events, public.delay_assessments, public.support_tool_calls,
-    public.jobs, public.payment_reviews, public.assignments, public.tracking
+    public.jobs, public.payment_reviews, public.assignments, public.tracking,
+    public.rate_limit_buckets
 TO tomato_live_eval;

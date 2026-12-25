@@ -15,6 +15,7 @@ from tomato.adapters.postgres.inbox import InboxLookup, InboxPoll
 from tomato.adapters.postgres.job_queue import SqlJobQueue
 from tomato.adapters.postgres.orders import SqlOrderUnitOfWork
 from tomato.adapters.postgres.payments import SqlPaymentUnitOfWork
+from tomato.adapters.postgres.rate_limits import SqlRateLimits
 from tomato.adapters.postgres.riders import SqlRiderUnitOfWork
 from tomato.adapters.postgres.support import SqlSupportReader, SqlSupportRepository
 from tomato.adapters.postgres.tracking import SqlOrderSnapshotReader, SqlTrackingUnitOfWork
@@ -42,6 +43,7 @@ from tomato.payments.rules import PaymentRules
 from tomato.riders.handlers import CheckPresenceJobHandler, ReportPositionHandler
 from tomato.riders.rules import RiderRules
 from tomato.runner.runner import JobHandler, JobRunner
+from tomato.shared.exceptions import Refusal
 from tomato.shared.types import Row
 from tomato.support.handlers import AskSupportHandler, AssessDelayJobHandler, SupportTools
 from tomato.support.rules import DelayRules
@@ -95,6 +97,24 @@ class Application:
             actor, rider_id
         )
 
+    async def admit_support(self, token: str) -> Principal:
+        """Commit admission with authentication, releasing the lock before support runs."""
+
+        async def admit(h: Handlers, actor: Principal) -> Principal:
+            if actor.role == "CUSTOMER" and self.settings.support_rate_limit_enabled:
+                wait = await h.rate_limits.consume(
+                    self.settings.environment,
+                    actor.id,
+                    "support.ask",
+                    self.settings.support_rate_limit_burst,
+                    self.settings.support_rate_limit_refill_seconds,
+                )
+                if wait:
+                    raise Refusal(429, "RATE_LIMITED", retry_after=wait)
+            return actor
+
+        return await self.authorized(token, admit)
+
     async def authorized[T](
         self, token: str, operation: Callable[[Handlers, Principal], Awaitable[T]]
     ) -> T:
@@ -122,6 +142,7 @@ class Handlers:
         self.access = AccessRules()
         repo = SqlIdentityRepository(tx)
         self.auth = JwtAuth(settings, repo)
+        self.rate_limits = SqlRateLimits(tx)
         self.eval = CreateEvalActorsHandler(repo, self.auth.issue, settings.eval_enabled)
         orders = SqlOrderUnitOfWork(tx)
         rules = OrderRules()
